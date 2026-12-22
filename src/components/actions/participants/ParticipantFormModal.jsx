@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../ui/button";
+import { Badge } from "../../ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../ui/dialog";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../../ui/select";
 import { Loader2 } from "lucide-react";
+import { getParticipantStatusMeta } from "./participantUi";
 
 const EMPTY_FORM = { name: "", class: "", group_id: "", admission_no: "", phone: "", email: "", gender: "" };
+const LIFECYCLE_STATUSES = ["withdrawn", "disqualified"];
 
 export default function ParticipantFormModal({ open, initial, groups, groupLabel, saving, onSave, onClose }) {
   const [form, setForm] = useState(EMPTY_FORM);
@@ -14,6 +17,7 @@ export default function ParticipantFormModal({ open, initial, groups, groupLabel
   useEffect(() => {
     if (!open) return;
     if (initial) {
+      const lifecycleLocked = LIFECYCLE_STATUSES.includes(initial.status);
       setForm({
         name: initial.name || "",
         class: initial.class || "",
@@ -22,6 +26,9 @@ export default function ParticipantFormModal({ open, initial, groups, groupLabel
         phone: initial.phone || "",
         email: initial.email || "",
         gender: initial.gender || "",
+        // Withdrawn/disqualified participants keep their lifecycle status and
+        // must be changed through the Change status dialog instead.
+        ...(lifecycleLocked ? {} : { status: initial.status === "inactive" ? "inactive" : "active" }),
       });
     } else {
       setForm(EMPTY_FORM);
@@ -29,6 +36,7 @@ export default function ParticipantFormModal({ open, initial, groups, groupLabel
   }, [open, initial]);
 
   const set = (key) => (e) => setForm((prev) => ({ ...prev, [key]: e.target.value }));
+  const lifecycleLocked = Boolean(initial && LIFECYCLE_STATUSES.includes(initial.status));
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
@@ -91,6 +99,34 @@ export default function ParticipantFormModal({ open, initial, groups, groupLabel
               </Select>
             </div>
           </div>
+          {initial && (
+            <div>
+              <Label htmlFor="pf-status" className="mb-1 block text-xs text-muted-foreground">Status</Label>
+              {lifecycleLocked ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2.5">
+                  <Badge variant={getParticipantStatusMeta(initial.status).badge}>
+                    {getParticipantStatusMeta(initial.status).label}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    Use the Change status action to update withdrawn or disqualified participants.
+                  </span>
+                </div>
+              ) : (
+                <Select
+                  value={form.status || "active"}
+                  onValueChange={(val) => setForm((f) => ({ ...f, status: val }))}
+                >
+                  <SelectTrigger id="pf-status" className="min-h-11">
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          )}
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
             <Button type="button" variant="outline" className="min-h-11" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={saving} className="min-h-11 bg-accent-amber text-white hover:bg-accent-amber/90">

@@ -14,12 +14,6 @@ export function useEvents({ token, competition, lastUpdate }) {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState({ ...DEFAULT_FILTER });
 
-  // Deletion impact state (kept here so list + dialog share it)
-  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
-  const [deletionImpact, setDeletionImpact] = useState(null);
-  const [deletionLoading, setDeletionLoading] = useState(false);
-  const [deletionConfirmText, setDeletionConfirmText] = useState("");
-
   const apiCall = useCallback(
     async (endpoint, options = {}) => {
       if (!token) throw new Error("No auth token available");
@@ -217,55 +211,36 @@ export function useEvents({ token, competition, lastUpdate }) {
     [apiCall]
   );
 
-  const fetchDeletionImpact = useCallback(
-    async (eventId) => {
+  const changeAvailability = useCallback(
+    async (eventId, isActive, includeInResults = true) => {
       try {
-        setDeletionLoading(true);
-        const { data } = await apiCall(`/api/event/${eventId}/deletion-impact`);
-        setDeletionImpact(data);
+        setLoading(true);
+        setError("");
+        const { data } = await apiCall(`/api/event/${eventId}/active`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            is_active: isActive,
+            include_in_results: isActive ? true : includeInResults !== false,
+          }),
+        });
+        if (data) {
+          applyLocalStatus(eventId, {
+            is_active: data.is_active,
+            include_in_results: data.include_in_results,
+          });
+        }
+        toast.success(isActive ? "Event activated" : "Event deactivated");
+        return data;
       } catch (err) {
-        toast.error(err.message || "Failed to assess deletion impact");
-        setDeleteConfirmId(null);
+        setError(err.message);
+        toast.error(err.message || "Failed to update event availability");
+        throw err;
       } finally {
-        setDeletionLoading(false);
+        setLoading(false);
       }
     },
-    [apiCall]
+    [apiCall, applyLocalStatus]
   );
-
-  const handleDeleteClick = useCallback(
-    (eventId) => {
-      setDeleteConfirmId(eventId);
-      setDeletionImpact(null);
-      setDeletionConfirmText("");
-      fetchDeletionImpact(eventId);
-    },
-    [fetchDeletionImpact]
-  );
-
-  const closeDeleteDialog = useCallback(() => {
-    setDeleteConfirmId(null);
-    setDeletionImpact(null);
-    setDeletionConfirmText("");
-  }, []);
-
-  const executeDelete = useCallback(async () => {
-    if (!deleteConfirmId) return;
-    try {
-      setLoading(true);
-      setError("");
-      await apiCall(`/api/event/${deleteConfirmId}`, { method: "DELETE" });
-      setEvents((prev) =>
-        prev.filter((e) => (e._id || e.event_id) !== deleteConfirmId)
-      );
-      toast.success("Event deleted successfully");
-      closeDeleteDialog();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [deleteConfirmId, apiCall, closeDeleteDialog]);
 
   const createVenue = useCallback(
     async ({ name, location, capacity }) => {
@@ -310,11 +285,16 @@ export function useEvents({ token, competition, lastUpdate }) {
       const typeOk = filter.type === "all" || e.event_type === filter.type;
       const statusOk =
         !filter.status || filter.status === "all" || e.status === filter.status;
+      const recordStatusOk =
+        !filter.recordStatus ||
+        filter.recordStatus === "all" ||
+        (filter.recordStatus === "active" && e.is_active !== false) ||
+        (filter.recordStatus === "inactive" && e.is_active === false);
       const queryOk =
         !q ||
         (e.title || e.name || "").toLowerCase().includes(q) ||
         (e.description || "").toLowerCase().includes(q);
-      return catOk && modeOk && typeOk && statusOk && queryOk;
+      return catOk && modeOk && typeOk && statusOk && recordStatusOk && queryOk;
     });
   }, [events, filter]);
 
@@ -324,6 +304,7 @@ export function useEvents({ token, competition, lastUpdate }) {
     if (filter.mode !== "all") n += 1;
     if (filter.type !== "all") n += 1;
     if (filter.status && filter.status !== "all") n += 1;
+    if (filter.recordStatus && filter.recordStatus !== "all") n += 1;
     return n;
   }, [filter]);
 
@@ -348,13 +329,6 @@ export function useEvents({ token, competition, lastUpdate }) {
     applyLocalStatus,
     upsertEventInList,
     createVenue,
-    deleteConfirmId,
-    deletionImpact,
-    deletionLoading,
-    deletionConfirmText,
-    setDeletionConfirmText,
-    handleDeleteClick,
-    closeDeleteDialog,
-    executeDelete,
+    changeAvailability,
   };
 }

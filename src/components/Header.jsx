@@ -5,6 +5,7 @@ import { api, API_ROUTES } from "../utils/apiClient";
 
 import { useNavigate } from "react-router-dom";
 import ThemeToggle from "./ThemeToggle";
+import ModuleLauncher from "./dashboard/ModuleLauncher";
 import { Button } from "./ui/button";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 
@@ -77,6 +78,8 @@ function Header({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3 ml-auto">
+            {role !== "guest" && <ModuleLauncher />}
+
             <ThemeToggle />
 
             {role !== "guest" && (

@@ -1,4 +1,4 @@
-import { Download, Link2, Plus, Trash2, Upload, X } from "lucide-react";
+import { Download, Link2, Plus, Upload, X } from "lucide-react";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
@@ -27,7 +27,6 @@ export default function ParticipantToolbar({
   onImport,
   onExport,
   onBulkLinks,
-  onBulkDelete,
   linksLoading,
 }) {
   return (
@@ -133,9 +132,6 @@ export default function ParticipantToolbar({
               title="Generate copyable setup links for selected participants (rotates old links, 7-day expiry)"
             >
               <Link2 className="h-3.5 w-3.5 mr-1" /> Links ({selectedCount})
-            </Button>
-            <Button variant="destructive" size="sm" className="min-h-9" onClick={onBulkDelete}>
-              <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete ({selectedCount})
             </Button>
           </span>
         )}

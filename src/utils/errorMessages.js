@@ -118,6 +118,9 @@ export function getFriendlyErrorMessage(error) {
       COMPETITION_MISMATCH: "This belongs to a different competition. Switch competition to continue.",
       GROUP_EXISTS: "A group with this name already exists in this competition.",
       GROUP_NOT_FOUND: "Group not found.",
+      MEMBERSHIP_INACTIVE: "Your access to this organization has been deactivated.",
+      EVENT_INACTIVE: "This event is inactive and is not accepting registrations.",
+      PARTICIPANT_INACTIVE: "This participant account is not active.",
     };
     if (codeMessages[error.code]) return codeMessages[error.code];
   }

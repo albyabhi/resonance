@@ -150,6 +150,22 @@ export default function EventFilters({
                     </SelectContent>
                   </Select>
                 </div>
+                <div>
+                  <Label className="mb-1.5 block text-xs">Availability</Label>
+                  <Select
+                    value={filter.recordStatus || "all"}
+                    onValueChange={(v) => set({ recordStatus: v })}
+                  >
+                    <SelectTrigger className="min-h-[44px]">
+                      <SelectValue placeholder="All availability" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All availability</SelectItem>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="inactive">Inactive</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <Button
                 className="min-h-[44px] w-full"

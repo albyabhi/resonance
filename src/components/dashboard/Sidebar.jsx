@@ -5,7 +5,7 @@ import { ChevronRight, LayoutDashboard, LogIn, LogOut, Trophy, CalendarDays, Use
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { useCompetition } from "../../context/CompetitionContext";
-import { roleConfig, normalizeRole, getUserActions } from "./roleConfig";
+import { roleConfig, normalizeRole, getUserActions, formatActionLabel } from "./roleConfig";
 import CompetitionSwitcher from "./CompetitionSwitcher";
 import { Button } from "../ui/button";
 import { cn } from "../../lib/utils";
@@ -77,11 +77,7 @@ export default function Sidebar({
     const actions = getUserActions(roleKey);
     return actions.map(action => ({
       ...action,
-      label: action.label
-        .replace("Houses", groupLabelPlural)
-        .replace("Groups", groupLabelPlural)
-        .replace("House", groupLabel)
-        .replace("Group", groupLabel)
+      label: formatActionLabel(action.label, groupLabel, groupLabelPlural)
     }));
   }, [roleKey, groupLabel, groupLabelPlural]);
 

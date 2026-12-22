@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, Link2, MoreHorizontal, Pencil, Trash2, Users } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, KeyRound, Link2, MoreHorizontal, Pencil, Users } from "lucide-react";
 import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
@@ -10,7 +10,7 @@ import {
 } from "../../ui/dropdown-menu";
 import { getCredentialMeta, getParticipantStatusMeta } from "./participantUi";
 
-function RowMenu({ onEdit, onStatus, onLink, onDelete, linksLoading }) {
+function RowMenu({ onEdit, onStatus, onLink, linksLoading }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -22,7 +22,6 @@ function RowMenu({ onEdit, onStatus, onLink, onDelete, linksLoading }) {
         <DropdownMenuItem onClick={onEdit}><Pencil className="h-3.5 w-3.5 mr-2" /> Edit</DropdownMenuItem>
         <DropdownMenuItem onClick={onStatus}><AlertTriangle className="h-3.5 w-3.5 mr-2" /> Change status</DropdownMenuItem>
         <DropdownMenuItem onClick={onLink} disabled={linksLoading}><Link2 className="h-3.5 w-3.5 mr-2" /> Copy setup link</DropdownMenuItem>
-        <DropdownMenuItem onClick={onDelete} className="text-destructive"><Trash2 className="h-3.5 w-3.5 mr-2" /> Delete</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -55,7 +54,6 @@ export default function ParticipantTable({
   onEdit,
   onStatus,
   onLink,
-  onDelete,
   getGroupName,
   groupLabel,
   isInitialLoading,
@@ -140,7 +138,6 @@ export default function ParticipantTable({
               <Button variant="outline" size="sm" className="flex-1" onClick={() => onEdit(stu)}>Edit</Button>
               <Button variant="outline" size="sm" className="flex-1" onClick={() => onLink(stu)} disabled={linksLoading}>Link</Button>
               <Button variant="outline" size="sm" className="flex-1" onClick={() => onStatus(stu)}>Status</Button>
-              <Button variant="destructive" size="sm" className="flex-1" onClick={() => onDelete(stu)}>Delete</Button>
             </div>
           </li>
         ))}
@@ -190,7 +187,6 @@ export default function ParticipantTable({
                     onEdit={() => onEdit(stu)}
                     onStatus={() => onStatus(stu)}
                     onLink={() => onLink(stu)}
-                    onDelete={() => onDelete(stu)}
                     linksLoading={linksLoading}
                   />
                 </TableCell>

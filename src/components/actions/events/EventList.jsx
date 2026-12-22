@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { ChevronDown, CalendarDays, Users, Plus } from "lucide-react";
 import { Card, CardContent } from "../../ui/card";
 import { Button } from "../../ui/button";
+import { Badge } from "../../ui/badge";
 import {
   Table,
   TableHeader,
@@ -15,6 +16,7 @@ import EventRowActions from "./EventRowActions";
 import {
   getEventId,
   formatParticipants,
+  isEventActive,
 } from "./eventConstants";
 
 function EmptyState({ onAdd, canAdd }) {
@@ -94,8 +96,9 @@ function MobileCard({
   onViewRegistrations,
   actionProps,
 }) {
+  const active = isEventActive(event);
   return (
-    <Card>
+    <Card className={active ? "" : "opacity-75"}>
       <CardContent className="p-4">
         <button
           onClick={onToggle}
@@ -113,6 +116,7 @@ function MobileCard({
             )}
             <span className="mt-2 flex flex-wrap items-center gap-1.5">
               <EventStatusBadge status={event.status || "draft"} size="sm" />
+              {!active && <Badge variant="error">Inactive</Badge>}
               <button
                 type="button"
                 onClick={(e) => {
@@ -158,11 +162,11 @@ export default function EventList({
   onStatusChange,
   onDelay,
   onResume,
-  onDelete,
+  onToggleAvailability,
   onAdd,
   canAdd,
   canManageJudges = true,
-  canDelete = true,
+  canChangeAvailability = true,
   canDelayResume = true,
 }) {
   const [expandedId, setExpandedId] = useState(null);
@@ -181,9 +185,9 @@ export default function EventList({
     onStatusChange,
     onDelay,
     onResume,
-    onDelete,
+    onToggleAvailability,
     canManageJudges,
-    canDelete,
+    canChangeAvailability,
     canDelayResume,
   };
 
@@ -230,7 +234,7 @@ export default function EventList({
               return (
                 <Fragment key={id}>
                   <TableRow
-                    className={`cursor-pointer ${expanded ? "bg-muted/40" : ""}`}
+                    className={`cursor-pointer ${expanded ? "bg-muted/40" : ""} ${isEventActive(e) ? "" : "opacity-70"}`}
                     onClick={() =>
                       setExpandedId((cur) => (cur === id ? null : id))
                     }
@@ -250,7 +254,10 @@ export default function EventList({
                       </div>
                     </TableCell>
                     <TableCell>
-                      <EventStatusBadge status={e.status || "draft"} />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <EventStatusBadge status={e.status || "draft"} />
+                        {!isEventActive(e) && <Badge variant="error">Inactive</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell className="text-[13px]">
                       {e.rounds ?? 1} round{(e.rounds ?? 1) !== 1 ? "s" : ""}

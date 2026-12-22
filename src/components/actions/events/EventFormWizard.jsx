@@ -22,6 +22,7 @@ export default function EventFormWizard({
   onCancel,
   onStatusChanged,
   onRequestVenue,
+  canChangeAvailability = true,
 }) {
   const [step, setStep] = useState(0);
   const [stepAttempted, setStepAttempted] = useState(false);
@@ -186,6 +187,7 @@ export default function EventFormWizard({
             onChange={handleEventChange}
             onRequestVenue={onRequestVenue}
             onStatusChanged={onStatusChanged}
+            canChangeAvailability={canChangeAvailability}
           />
         )}
         {step === 1 && (

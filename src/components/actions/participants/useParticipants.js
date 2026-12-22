@@ -151,13 +151,6 @@ export default function useParticipants({ token, competitionId }) {
     setTotal((prev) => prev + 1);
   }, []);
 
-  const removeParticipants = useCallback((ids) => {
-    const idSet = new Set(ids);
-    setParticipants((prev) => prev.filter((row) => !idSet.has(row._id)));
-    setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-    setTotal((prev) => Math.max(0, prev - ids.length));
-  }, []);
-
   return {
     apiCall,
     groups,
@@ -187,7 +180,6 @@ export default function useParticipants({ token, competitionId }) {
     getGroupName,
     fetchParticipants,
     prependParticipant,
-    removeParticipants,
     setParticipants,
   };
 }

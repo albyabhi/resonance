@@ -16,7 +16,7 @@ import {
   ChevronDown,
   X,
 } from "lucide-react";
-import { apiJson } from "../../utils/apiClient";
+import { api, API_ROUTES, apiJson } from "../../utils/apiClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -51,22 +51,74 @@ const visibilityOptions = [
   { value: "private", label: "Private Access", desc: "Only dashboard members can view.", icon: Lock },
 ];
 
+function normalizeCompetitionType(comp) {
+  if (!comp) return "school_houses";
+
+  const raw = String(comp.type || comp.competition_type || "").toLowerCase().trim();
+  const normalizedKey = raw.replace(/[-\s]+/g, "_");
+
+  // Exact match to standard values
+  if (competitionTypes.some((t) => t.value === normalizedKey)) {
+    return normalizedKey;
+  }
+
+  // Common aliases
+  if (["school", "house", "houses", "school_house"].includes(normalizedKey)) {
+    return "school_houses";
+  }
+  if (["college", "department", "departments", "college_department"].includes(normalizedKey)) {
+    return "college_departments";
+  }
+  if (["interschool", "inter_school"].includes(normalizedKey)) {
+    return "inter_school";
+  }
+  if (["intercollege", "inter_college"].includes(normalizedKey)) {
+    return "inter_college";
+  }
+  if (["sports", "sports_meet", "team", "teams"].includes(normalizedKey)) {
+    return "sports_meet";
+  }
+
+  // Infer from group_label_key
+  const labelKey = String(comp.group_label_key || "").toLowerCase().trim();
+  if (labelKey === "house") return "school_houses";
+  if (labelKey === "department") return "college_departments";
+  if (labelKey === "school") return "inter_school";
+  if (labelKey === "college") return "inter_college";
+  if (labelKey === "team") return "sports_meet";
+
+  // Infer from group_label or group_label_plural
+  const singular = String(comp.group_label || "").toLowerCase().trim();
+  const plural = String(comp.group_label_plural || "").toLowerCase().trim();
+  if (singular === "house" || plural === "houses") return "school_houses";
+  if (singular === "department" || plural === "departments") return "college_departments";
+  if (singular === "school" || plural === "schools") return "inter_school";
+  if (singular === "college" || plural === "colleges") return "inter_college";
+  if (singular === "team" || plural === "teams") return "sports_meet";
+
+  if (comp.group_label && !["house", "group"].includes(singular)) {
+    return "custom";
+  }
+
+  return "school_houses";
+}
+
 export default function ManageCompetition() {
   const { competition, competitionId, setCompetition } = useCompetition();
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState({
-    name: "",
-    slug: "",
-    year: "",
-    is_public: false,
-    participant_source: "import",
-    captain_as_participant: true,
-    type: "school_houses",
-    group_label: "",
+  const [formData, setFormData] = useState(() => ({
+    name: competition?.name || "",
+    slug: competition?.slug || "",
+    year: competition?.year ? String(competition.year) : "",
+    is_public: !!competition?.is_public,
+    participant_source: competition?.participant_source || "import",
+    captain_as_participant: competition?.captain_as_participant !== false,
+    type: normalizeCompetitionType(competition),
+    group_label: competition?.group_label || "",
     logo: null,
     removeLogo: false
-  });
+  }));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -75,20 +127,65 @@ export default function ManageCompetition() {
   const [activeTab, setActiveTab] = useState("general");
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
+  // Refresh authoritative competition details from backend on mount
+  useEffect(() => {
+    let cancelled = false;
+    if (!competitionId) return;
+
+    api
+      .get(API_ROUTES.COMPETITIONS.GET(competitionId))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const compData = data.competition || data;
+        if (compData && (compData._id || compData.id || compData.name)) {
+          setCompetition(compData);
+        }
+      })
+      .catch((err) => {
+        console.warn("ManageCompetition: failed to refresh competition details", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [competitionId, setCompetition]);
+
   useEffect(() => {
     if (competition) {
       setFormData({
         name: competition.name || "",
         slug: competition.slug || "",
-        year: competition.year || "",
-        is_public: competition.is_public || false,
+        year: competition.year ? String(competition.year) : "",
+        is_public: !!competition.is_public,
         participant_source: competition.participant_source || "import",
         captain_as_participant: competition.captain_as_participant !== false,
-        type: competition.type || "school_houses",
-        group_label: competition.group_label || ""
+        type: normalizeCompetitionType(competition),
+        group_label: competition.group_label || "",
+        logo: null,
+        removeLogo: false
       });
     }
   }, [competition]);
+
+  const handleTypeChange = (newType) => {
+    const defaultLabels = {
+      school_houses: "House",
+      college_departments: "Department",
+      inter_school: "School",
+      inter_college: "College",
+      sports_meet: "Team",
+      custom: formData.group_label || "Group",
+    };
+
+    setFormData((prev) => ({
+      ...prev,
+      type: newType,
+      group_label:
+        newType === "custom"
+          ? prev.group_label || "Group"
+          : defaultLabels[newType] || prev.group_label,
+    }));
+  };
 
   const handleUpdate = async (e) => {
     e.preventDefault();
@@ -193,7 +290,7 @@ export default function ManageCompetition() {
     formData.is_public !== !!competition.is_public ||
     formData.participant_source !== (competition.participant_source || "import") ||
     formData.captain_as_participant !== (competition.captain_as_participant !== false) ||
-    formData.type !== (competition.type || "school_houses") ||
+    formData.type !== normalizeCompetitionType(competition) ||
     formData.group_label !== (competition.group_label || "") ||
     !!formData.logo ||
     !!formData.removeLogo;
@@ -296,7 +393,7 @@ export default function ManageCompetition() {
                       <Label htmlFor="comp-type" className="text-xs font-black uppercase tracking-wider text-muted-foreground">Competition Type</Label>
                       <Select
                         value={formData.type}
-                        onValueChange={(value) => setFormData({ ...formData, type: value })}
+                        onValueChange={handleTypeChange}
                       >
                         <SelectTrigger id="comp-type">
                           <SelectValue placeholder="Select a type" />

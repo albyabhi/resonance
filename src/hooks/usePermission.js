@@ -3,7 +3,7 @@ import { useAuth } from "../components/AuthContext";
 import { roleConfig } from "../components/dashboard/roleConfig";
 
 export default function usePermission() {
-  const { user, role: contextRole } = useAuth();
+  const { user, role: contextRole, permissions } = useAuth();
 
   const resolvedRole = useMemo(() => {
     const raw = contextRole || user?.role || "viewer";
@@ -36,6 +36,22 @@ export default function usePermission() {
     return cfg?.title || resolvedRole;
   }, [resolvedRole]);
 
+  // Template modules returned by the backend (null = not loaded yet -> legacy role rules).
+  const hasModule = useMemo(() => {
+    return (mod) => {
+      if (!mod) return true;
+      if (!permissions) return null; // unknown: caller should fall back to role checks
+      return permissions.includes(mod);
+    };
+  }, [permissions]);
+
+  const hasAnyModule = useMemo(() => {
+    return (...mods) => {
+      if (!permissions) return null;
+      return mods.some((m) => permissions.includes(m));
+    };
+  }, [permissions]);
+
   return {
     hasRole,
     hasAnyRole,
@@ -43,5 +59,8 @@ export default function usePermission() {
     canManage,
     role: resolvedRole,
     displayRole,
+    permissions,
+    hasModule,
+    hasAnyModule,
   };
 }

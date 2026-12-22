@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import { useMobileMode } from "../utils/useMobileMode";
 import {
   Users, Search, Plus, X, AlertCircle,
-  Edit, Trash2, Save, UserPlus, Loader2,
+  Edit, Save, UserPlus, Loader2,
 } from "lucide-react";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -16,11 +16,6 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from ".
 import { getParticipantStatusMeta } from "../../utils/participantStatus";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../ui/select";
 import { Label } from "../ui/label";
-import {
-  AlertDialog, AlertDialogTrigger, AlertDialogContent,
-  AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
-  AlertDialogAction, AlertDialogCancel,
-} from "../ui/alert-dialog";
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL;
 
@@ -55,8 +50,6 @@ export default function CaptainMyGroup() {
 
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
-
-  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const fetchParticipants = useCallback(async () => {
     try {
@@ -147,21 +140,6 @@ export default function CaptainMyGroup() {
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    try {
-      setSubmitting(true);
-      await apiCall(`/api/participants/${deleteTarget._id}`, { method: "DELETE" });
-      setParticipants((prev) => prev.filter((p) => p._id !== deleteTarget._id));
-      toast.success(`${deleteTarget.name} removed from group`);
-    } catch (err) {
-      toast.error(err.message || "Failed to delete participant");
-    } finally {
-      setSubmitting(false);
-      setDeleteTarget(null);
-    }
-  };
-
   return (
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -198,7 +176,7 @@ export default function CaptainMyGroup() {
           <AlertCircle className="h-5 w-5 shrink-0" />
           <div>
             <p className="font-semibold">Participants are managed by the organizer for this competition.</p>
-            <p className="text-xs mt-0.5 opacity-80">You can view your group members and register them for events, but cannot add, edit, or delete participants.</p>
+            <p className="text-xs mt-0.5 opacity-80">You can view your group members and register them for events, but cannot add, edit, or deactivate participants.</p>
           </div>
         </div>
       )}
@@ -450,13 +428,6 @@ export default function CaptainMyGroup() {
                       >
                         <Edit className="h-4 w-4" /> Edit
                       </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => setDeleteTarget(p)}
-                        className="flex-1 min-h-[44px] gap-2 text-accent-red"
-                      >
-                        <Trash2 className="h-4 w-4" /> Delete
-                      </Button>
                     </div>
                   )}
                 </>
@@ -545,9 +516,6 @@ export default function CaptainMyGroup() {
                           <Button variant="ghost" onClick={() => startEdit(p)} className="h-9 w-9 p-0" title="Edit" aria-label={`Edit ${p.name}`}>
                             <Edit className="h-4 w-4 text-accent-blue" />
                           </Button>
-                          <Button variant="ghost" onClick={() => setDeleteTarget(p)} className="h-9 w-9 p-0" title="Delete" aria-label={`Delete ${p.name}`}>
-                            <Trash2 className="h-4 w-4 text-accent-red" />
-                          </Button>
                         </div>
                       </TableCell>
                       )}
@@ -559,21 +527,6 @@ export default function CaptainMyGroup() {
           </Table>
         </div>
       )}
-
-      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Participant</AlertDialogTitle>
-            <AlertDialogDescription>
-              Delete participant "{deleteTarget?.name}"? This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="flex justify-end gap-2">
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} disabled={submitting}>Delete</AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

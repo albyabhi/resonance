@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useMemo, useCallback } from "react";
+import { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { resetApiLogoutGuard, isTokenExpired, refreshAccessToken, apiFetch, getAuthState } from "../utils/apiClient";
 
@@ -14,6 +14,30 @@ export function AuthProvider({ children }) {
   const [role, setRole] = useState(() => initialAuth?.role || "guest");
   const [token, setToken] = useState(() => initialAuth?.token || null);
   const [refreshToken, setRefreshToken] = useState(() => initialAuth?.refreshToken || null);
+  const [permissions, setPermissions] = useState(() => initialAuth?.permissions || null);
+  const permissionsRef = useRef(initialAuth?.permissions || null);
+
+  const applyPermissions = useCallback((perms) => {
+    permissionsRef.current = perms;
+    setPermissions(perms);
+    try {
+      const saved = getAuthState();
+      if (saved) { saved.permissions = perms; localStorage.setItem("auth", JSON.stringify(saved)); }
+    } catch { /* in-memory state still updated */ }
+  }, []);
+
+  const refreshPermissions = useCallback(async (competitionId) => {
+    if (!token || refreshPermissions._skip) return null;
+    try {
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+      const compId = competitionId || user?.competition?._id || user?.competition?.id;
+      const res = await apiFetch(`${backendUrl}/api/auth/permissions${compId ? `?competition_id=${compId}` : ""}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      applyPermissions(data?.permissions || []);
+      return data?.permissions || [];
+    } catch { return null; }
+  }, [token, user?.competition, applyPermissions]);
 
   const [loading] = useState(false);
   const [isAuthReady, setIsAuthReady] = useState(false);
@@ -76,6 +100,7 @@ export function AuthProvider({ children }) {
         role: nextRole,
         token: jwtToken,
         refreshToken: rToken,
+        permissions: permissionsRef.current,
       }));
     } else {
       localStorage.removeItem("auth");
@@ -175,6 +200,7 @@ export function AuthProvider({ children }) {
     setRole(nextRole);
     setToken(jwtToken || null);
     setRefreshToken(rToken || null);
+    if (Array.isArray(serverUser?.permissions)) applyPermissions(serverUser.permissions);
     persist(nextUser, nextRole, jwtToken, rToken);
   };
 
@@ -183,6 +209,8 @@ export function AuthProvider({ children }) {
     setRole("guest");
     setToken(null);
     setRefreshToken(null);
+    permissionsRef.current = null;
+    setPermissions(null);
     persist(null, "guest", null, null);
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
@@ -243,6 +271,8 @@ export function AuthProvider({ children }) {
         role,
         token,
         refreshToken,
+        permissions,
+        refreshPermissions,
         competition,
         loading,
         isAuthReady,

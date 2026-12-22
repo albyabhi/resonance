@@ -12,7 +12,7 @@ import EventList from "./events/EventList";
 import EventFormWizard from "./events/EventFormWizard";
 import {
   ShareEventDialog,
-  DeleteEventDialog,
+  EventAvailabilityDialog,
   VenueDialog,
   DelayResumeDialog,
 } from "./events/EventDialogs";
@@ -26,6 +26,7 @@ const ManageEvents = () => {
   const [sharingEvent, setSharingEvent] = useState(null);
   const [viewingRegistrations, setViewingRegistrations] = useState(null);
   const [managingJudges, setManagingJudges] = useState(null);
+  const [availabilityEvent, setAvailabilityEvent] = useState(null);
   const [delayResume, setDelayResume] = useState(null);
   const [showCreateVenue, setShowCreateVenue] = useState(false);
   const [createVenueContext, setCreateVenueContext] = useState(null);
@@ -49,14 +50,7 @@ const ManageEvents = () => {
     resumeEvent,
     upsertEventInList,
     createVenue,
-    deleteConfirmId,
-    deletionImpact,
-    deletionLoading,
-    deletionConfirmText,
-    setDeletionConfirmText,
-    handleDeleteClick,
-    closeDeleteDialog,
-    executeDelete,
+    changeAvailability,
   } = eventsApi;
 
   const form = useEventForm({
@@ -71,9 +65,9 @@ const ManageEvents = () => {
 
   const isCoordinator = role === "event_coordinator";
   const canAdd = !isCoordinator;
-  // Coordinators: edit + open/close registration only. No create/delete,
+  // Coordinators: edit + open/close registration only. No create/availability,
   // no delay/resume, no judge management (all 403 on the backend).
-  const canDelete = !isCoordinator;
+  const canChangeAvailability = !isCoordinator;
   const canDelayResume = !isCoordinator;
   const canManageJudges = !isCoordinator;
   const showFormTab = !isCoordinator || form.editingEventId;
@@ -167,11 +161,13 @@ const ManageEvents = () => {
                 onStatusChange={changeStatus}
                 onDelay={canDelayResume ? (id) => setDelayResume({ action: "delay", eventId: id }) : undefined}
                 onResume={canDelayResume ? (id) => setDelayResume({ action: "resume", eventId: id }) : undefined}
-                onDelete={canDelete ? handleDeleteClick : undefined}
+                onToggleAvailability={
+                  canChangeAvailability ? setAvailabilityEvent : undefined
+                }
                 onAdd={startAdd}
                 canAdd={canAdd}
                 canManageJudges={canManageJudges}
-                canDelete={canDelete}
+                canChangeAvailability={canChangeAvailability}
                 canDelayResume={canDelayResume}
               />
             </>
@@ -183,6 +179,7 @@ const ManageEvents = () => {
               groupLabel={groupLabel}
               onCancel={cancelForm}
               onStatusChanged={refreshEditedStatus}
+              canChangeAvailability={canChangeAvailability}
               onRequestVenue={(ctx) => {
                 setCreateVenueContext(ctx);
                 setShowCreateVenue(true);
@@ -217,15 +214,18 @@ const ManageEvents = () => {
           }
         />
 
-        {canDelete && (
-          <DeleteEventDialog
-            openEventId={deleteConfirmId}
-            deletionImpact={deletionImpact}
-            deletionLoading={deletionLoading}
-            deletionConfirmText={deletionConfirmText}
-            setDeletionConfirmText={setDeletionConfirmText}
-            onCancel={closeDeleteDialog}
-            onConfirm={executeDelete}
+        {canChangeAvailability && (
+          <EventAvailabilityDialog
+            event={availabilityEvent}
+            onClose={() => setAvailabilityEvent(null)}
+            onConfirm={(isActive, includeInResults) => {
+              if (!availabilityEvent) return;
+              const id =
+                availabilityEvent._id ||
+                availabilityEvent.event_id ||
+                availabilityEvent.id;
+              return changeAvailability(id, isActive, includeInResults);
+            }}
           />
         )}
 

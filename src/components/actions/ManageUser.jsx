@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useAuth } from "../AuthContext";
 import { FadeIn } from "../AnimateReveal";
-import { UserPlus, Users, Edit3, Trash2, Search, Copy, ExternalLink, X } from "lucide-react";
+import { UserPlus, Users, Edit3, Search, Copy, ExternalLink, X } from "lucide-react";
 import { useCompetition } from "../../context/CompetitionContext";
 import { apiJson } from "../../utils/apiClient";
 import toast from "react-hot-toast";
@@ -14,7 +14,6 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from ".
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../ui/select";
 import { Label } from "../ui/label";
 import { Dialog, DialogOverlay, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
-import { AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel } from "../ui/alert-dialog";
 
 const API_BASE_URL = import.meta.env.VITE_BACKEND_URL;
 
@@ -26,17 +25,19 @@ const BASE_ROLE_OPTIONS = [
   { value: "house_captain", label: "Captain" },
 ];
 
-const EMPTY_FORM = { name: "", username: "", password: "", role: "participant", house: "" };
+const EMPTY_FORM = { name: "", username: "", password: "", role: "participant", house: "", status: "active" };
 
 const ManageUser = () => {
-  const { token } = useAuth();
+  const { token, user: currentUser } = useAuth();
   const { competitionId, groupLabel, groupLabelPlural } = useCompetition();
   const [activeTab, setActiveTab] = useState("manage");
   const [users, setUsers] = useState([]);
   const [houses, setHouses] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [editingUserId, setEditingUserId] = useState(null);
+  const [editingTargetUserId, setEditingTargetUserId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [credentials, setCredentials] = useState(null);
@@ -149,6 +150,7 @@ const ManageUser = () => {
   const resetFormState = () => {
     setFormData(EMPTY_FORM);
     setEditingUserId(null);
+    setEditingTargetUserId(null);
     setSelectedCaptainParticipant(null);
     setGroupParticipants([]);
     setFilteredGroupParticipants([]);
@@ -182,6 +184,7 @@ const ManageUser = () => {
       };
 
       if (!editingUserId && formData.password) body.password = formData.password;
+      if (editingUserId) body.status = formData.status || "active";
       if (formData.house) body.house = formData.house;
       if (isCaptainRole(formData.role) && selectedCaptainParticipant) {
         body.captain_participant_id = selectedCaptainParticipant._id;
@@ -236,18 +239,11 @@ const ManageUser = () => {
       password: "",
       role: user.role || "participant",
       house: user.house?._id || "",
+      status: user.status || "active",
     });
     setEditingUserId(user._id);
+    setEditingTargetUserId(user.user_id || null);
     setActiveTab("add");
-  };
-
-  const handleDelete = async (userId) => {
-    try {
-      await apiCall(`/api/users/${userId}`, { method: "DELETE" });
-      await fetchUsers();
-    } catch (err) {
-      setError(err.message);
-    }
   };
 
   const handleResendLink = async (user) => {
@@ -269,9 +265,15 @@ const ManageUser = () => {
     }
   };
 
-  const filteredUsers = users.filter((u) =>
-    !searchQuery || (u.name && u.name.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const filteredUsers = users.filter((u) => {
+    const matchesSearch =
+      !searchQuery || (u.name && u.name.toLowerCase().includes(searchQuery.toLowerCase()));
+    const userStatus = u.status || "active";
+    const matchesStatus = statusFilter === "all" || userStatus === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const editingSelf = Boolean(editingTargetUserId && currentUser?.id && editingTargetUserId === currentUser.id);
 
   const roleLabel = (role) => {
     const found = BASE_ROLE_OPTIONS.find((r) => r.value === role);
@@ -309,35 +311,17 @@ const ManageUser = () => {
       >
         <Edit3 className="h-4 w-4" />
       </Button>
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
-            title={`Remove ${user.name}`}
-            aria-label={`Remove ${user.name}`}
-          >
-            <Trash2 className="h-4 w-4 text-destructive" />
-          </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove User</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to remove <strong>{user.name}</strong>? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <AlertDialogCancel className="mt-0 h-11 w-full sm:w-auto">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => handleDelete(user._id)} className="h-11 w-full bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto">
-              Remove
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
+
+  const renderStatusBadge = (user) => {
+    const isInactive = (user.status || "active") === "inactive";
+    return (
+      <Badge variant={isInactive ? "error" : "success"}>
+        {isInactive ? "Inactive" : "Active"}
+      </Badge>
+    );
+  };
 
   const renderUserForm = (idPrefix) => (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -399,6 +383,41 @@ const ManageUser = () => {
             </SelectContent>
           </Select>
         </div>
+        {editingUserId && (
+          <div className="space-y-2">
+            <Label htmlFor={`${idPrefix}-status`}>Status</Label>
+            <Select
+              name="status"
+              value={formData.status || "active"}
+              onValueChange={(value) => setFormData({ ...formData, status: value })}
+            >
+              <SelectTrigger id={`${idPrefix}-status`} className="h-11 text-base sm:h-10 sm:text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive" disabled={editingSelf}>
+                  Inactive{editingSelf ? " (current account)" : ""}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            {editingSelf && (
+              <p className="text-xs text-muted-foreground">
+                You cannot deactivate your own account.
+              </p>
+            )}
+            {formData.status === "inactive" && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400">
+                This user will lose access to this organization. Their access to other organizations is unaffected.
+                {editingTargetUserId && formData.role === "house_captain" && (
+                  <span className="mt-1 block">
+                    Group captains are not reassigned automatically — assign a replacement captain.
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {isCaptainRole(formData.role) && (
           <div className="space-y-2 sm:col-span-2">
             <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -537,7 +556,7 @@ const ManageUser = () => {
             <h2 className="truncate text-lg font-bold text-foreground sm:text-xl">User Management</h2>
             <p className="text-xs text-muted-foreground sm:text-sm" aria-live="polite">
               {users.length} {users.length === 1 ? "user" : "users"}
-              {searchQuery && ` • ${filteredUsers.length} shown`}
+              {(searchQuery || statusFilter !== "all") && ` • ${filteredUsers.length} shown`}
             </p>
           </div>
           <Button
@@ -664,25 +683,40 @@ const ManageUser = () => {
 
         {activeTab === "manage" && (
           <div className="space-y-3 sm:space-y-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search users by name..."
-                aria-label="Search users by name"
-                className="h-11 pl-10 pr-10 text-base sm:h-10 sm:text-sm"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search users by name..."
+                  aria-label="Search users by name"
+                  className="h-11 pl-10 pr-10 text-base sm:h-10 sm:text-sm"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger
+                  aria-label="Filter users by status"
+                  className="h-11 w-full text-base sm:h-10 sm:w-40 sm:text-sm"
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             {/* Mobile: stacked user cards */}
@@ -723,9 +757,12 @@ const ManageUser = () => {
                           {userEmail(user)}
                         </p>
                       </div>
-                      <Badge variant="secondary" className="shrink-0">
-                        {roleLabel(user.role || user.membership_role)}
-                      </Badge>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <Badge variant="secondary">
+                          {roleLabel(user.role || user.membership_role)}
+                        </Badge>
+                        {renderStatusBadge(user)}
+                      </div>
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-3 border-t border-border pt-2">
                       <span className="min-w-0 truncate text-xs text-muted-foreground" title={user.house?.name || "-"}>
@@ -746,6 +783,7 @@ const ManageUser = () => {
                     <TableHead className="whitespace-nowrap px-3 sm:px-4">Name</TableHead>
                     <TableHead className="whitespace-nowrap px-3 sm:px-4">Email</TableHead>
                     <TableHead className="whitespace-nowrap px-3 sm:px-4">Role</TableHead>
+                    <TableHead className="whitespace-nowrap px-3 sm:px-4">Status</TableHead>
                     <TableHead className="hidden whitespace-nowrap px-3 sm:px-4 lg:table-cell">{groupLabel || "House"}</TableHead>
                     <TableHead className="whitespace-nowrap px-3 text-right sm:px-4">Actions</TableHead>
                   </TableRow>
@@ -753,7 +791,7 @@ const ManageUser = () => {
                 <TableBody>
                   {loading ? null : filteredUsers.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">No users found</TableCell>
+                      <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No users found</TableCell>
                     </TableRow>
                   ) : (
                     filteredUsers.map((user) => (
@@ -766,6 +804,9 @@ const ManageUser = () => {
                         </TableCell>
                         <TableCell className="px-3 sm:px-4">
                           <Badge variant="secondary">{roleLabel(user.role || user.membership_role)}</Badge>
+                        </TableCell>
+                        <TableCell className="px-3 sm:px-4">
+                          {renderStatusBadge(user)}
                         </TableCell>
                         <TableCell className="hidden px-3 text-muted-foreground sm:px-4 lg:table-cell">
                           {user.house?.name || "-"}

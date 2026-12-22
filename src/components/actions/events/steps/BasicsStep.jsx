@@ -11,10 +11,13 @@ import {
 } from "../../../ui/select";
 import EventStatusBadge from "../../../EventStatusBadge";
 import EventStatusSelector from "../../../EventStatusSelector";
+import { Checkbox } from "../../../ui/checkbox";
 import {
   CATEGORIES,
   MODES,
   CREATION_STATUS_OPTIONS,
+  canDeactivateEvent,
+  getDeactivationBlockedReason,
 } from "../eventConstants";
 
 export default function BasicsStep({
@@ -26,6 +29,7 @@ export default function BasicsStep({
   onChange,
   onRequestVenue,
   onStatusChanged,
+  canChangeAvailability = true,
 }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -44,12 +48,18 @@ export default function BasicsStep({
       <div>
         <Label className="mb-2 block">Status</Label>
         {editingEventId ? (
-          <div className="flex min-h-[44px] items-center gap-2">
+          <div className="flex min-h-[44px] flex-wrap items-center gap-2">
             <EventStatusBadge status={eventForm.status || "draft"} size="lg" />
-            <EventStatusSelector
-              event={{ _id: editingEventId, status: eventForm.status }}
-              onStatusChanged={onStatusChanged}
-            />
+            {eventForm.is_active === false ? (
+              <span className="text-xs text-muted-foreground">
+                Reactivate the event to change workflow status.
+              </span>
+            ) : (
+              <EventStatusSelector
+                event={{ _id: editingEventId, status: eventForm.status }}
+                onStatusChanged={onStatusChanged}
+              />
+            )}
           </div>
         ) : (
           <>
@@ -74,6 +84,66 @@ export default function BasicsStep({
           </>
         )}
       </div>
+      <div>
+        <Label className="mb-2 block">Availability</Label>
+        <Select
+          value={eventForm.is_active === false ? "inactive" : "active"}
+          onValueChange={(v) => onChange("is_active", v === "active")}
+          disabled={!canChangeAvailability}
+        >
+          <SelectTrigger className="min-h-[44px]">
+            <SelectValue placeholder="Select availability" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem
+              value="inactive"
+              disabled={
+                editingEventId &&
+                eventForm.is_active !== false &&
+                !canDeactivateEvent({ status: eventForm.status })
+              }
+            >
+              Inactive
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        {!canChangeAvailability ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Only organizers and super admins can change availability.
+          </p>
+        ) : (
+          editingEventId &&
+          eventForm.is_active !== false &&
+          !canDeactivateEvent({ status: eventForm.status }) && (
+            <p className="mt-1 text-xs text-destructive">
+              {getDeactivationBlockedReason(eventForm.status)}
+            </p>
+          )
+        )}
+      </div>
+      {eventForm.is_active === false && (
+        <div className="rounded-lg border border-border bg-muted/50 p-3 md:col-span-2">
+          <label className="flex items-start gap-2 text-sm">
+            <Checkbox
+              checked={eventForm.include_in_results !== false}
+              onCheckedChange={(checked) =>
+                onChange("include_in_results", checked === true)
+              }
+              disabled={!canChangeAvailability}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="font-medium">Count results in group standings</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                When unchecked, this event&apos;s results are excluded from group
+                scores while it is inactive. Activating the event always restores
+                counting.
+              </span>
+            </span>
+          </label>
+        </div>
+      )}
       <div>
         <Label className="mb-2 block">Mode</Label>
         <Select value={eventForm.mode} onValueChange={(v) => onChange("mode", v)}>

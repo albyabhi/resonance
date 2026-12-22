@@ -77,6 +77,8 @@ export const DEFAULT_EVENT_FORM = {
   enable_negative_marks: false,
   negative_max_deduction: 5,
   negative_require_reason: true,
+  is_active: true,
+  include_in_results: true,
 };
 
 export const DEFAULT_ROUND = {
@@ -105,27 +107,25 @@ export const getCurrentScheduleDefaults = () => {
   return { date, time };
 };
 
-export const BLOCKED_DELETE_STATUSES = [
+export const BLOCKED_DEACTIVATION_STATUSES = [
   "ongoing",
   "judging",
   "result_pending",
-  "published",
-  "completed",
 ];
 
-export const getDeleteBlockedReason = (status) => {
+export const getDeactivationBlockedReason = (status) => {
   const reasons = {
-    ongoing: "This event is currently LIVE. Cancel it before deleting.",
-    judging: "Judges are actively scoring. Cancel it before deleting.",
-    result_pending: "Results are being finalized. Cancel it before deleting.",
-    published: "Results are public. Cancel it before deleting.",
-    completed: "Completed events cannot be deleted.",
+    ongoing: "This event is currently live. Cancel or finish it before deactivating.",
+    judging: "Judges are actively scoring. Finish judging before deactivating.",
+    result_pending: "Results are being finalized. Publish or resolve them before deactivating.",
   };
   return reasons[status] || null;
 };
 
-export const canDeleteEvent = (event) =>
-  !BLOCKED_DELETE_STATUSES.includes(event?.status);
+export const canDeactivateEvent = (event) =>
+  !BLOCKED_DEACTIVATION_STATUSES.includes(event?.status);
+
+export const isEventActive = (event) => event?.is_active !== false;
 
 export const getEventId = (e) => e?._id || e?.event_id;
 
@@ -141,5 +141,6 @@ export const DEFAULT_FILTER = {
   type: "all",
   category: "all",
   status: "all",
+  recordStatus: "all",
   query: "",
 };

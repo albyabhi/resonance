@@ -1,6 +1,6 @@
 import { useEffect, useRef, useMemo, useState } from "react";
 import { Routes, Route, useNavigate, useLocation } from "react-router-dom";
-import { roleConfig, normalizeRole, getUserActions } from "./roleConfig";
+import { roleConfig, normalizeRole, getUserActions, formatActionLabel, getActionSlug } from "./roleConfig";
 import Sidebar from "./Sidebar";
 import RecentEvents from "../RecentEvents";
 import CaptainsDirectory from "../CaptainsDirectory";
@@ -36,6 +36,7 @@ import ManageVenue from "../actions/ManageVenue";
 import CoordinatorParticipants from "../actions/CoordinatorParticipants";
 import CoordinatorEventManagement from "../actions/CoordinatorEventManagement";
 import ScoringHub from "../actions/ScoringHub";
+import ManageRoleTemplates from "../actions/ManageRoleTemplates";
 
 
 const actionComponents = {
@@ -58,6 +59,26 @@ const actionComponents = {
   "Manage Venues": ManageVenue,
   "Event Participants": CoordinatorParticipants,
   "Assign Chest Numbers": CoordinatorEventManagement,
+  "Role Configuration": ManageRoleTemplates,
+};
+
+// Dashboard action label -> template modules that unlock it (staff roles only;
+// participant/captain keep legacy roleConfig visibility).
+const ACTION_MODULES = {
+  "Manage Users": ["users.manage"],
+  "Manage Competition": ["competition.manage", "competition.setup"],
+  "Activity Logs": ["logs.view"],
+  "Manage Events": ["events.view"],
+  "Manage Venues": ["venues.view"],
+  "Manage Houses": ["groups.manage"],
+  "Manage Participants": ["participants.manage", "participants.view"],
+  "Event Participants": ["participants.view"],
+  "Assign Chest Numbers": ["teams.chest"],
+  "Result Submissions": ["results.view"],
+  "Export Report": ["reports.export"],
+  "Judge Dashboard": ["judge.scoring"],
+  "My Scores": ["judge.scoring"],
+  "Role Configuration": ["templates.manage"],
 };
 
 export default function Dashboard({
@@ -66,21 +87,33 @@ export default function Dashboard({
   onCloseSidebar = () => {},
   sidebarOpen = true,
 }) {
-  const { role: contextRole } = useAuth();
+  const { role: contextRole, refreshPermissions, token: authToken } = useAuth();
   const { groupLabel, groupLabelPlural } = useCompetition();
-  const { hasAnyRole } = usePermission();
+  const { hasAnyRole, permissions } = usePermission();
   const safeRoleKey = normalizeRole(contextRole);
   const cfg = roleConfig[safeRoleKey] ?? roleConfig.viewer;
-  const userActions = useMemo(() => {
-    return getUserActions(safeRoleKey);
-  }, [safeRoleKey]);
 
-  const toDynamicLabel = (label) =>
-    String(label || "")
-      .replace("Houses", groupLabelPlural || "Houses")
-      .replace("Groups", groupLabelPlural || "Groups")
-      .replace("House", groupLabel || "House")
-      .replace("Group", groupLabel || "Group");
+  // Keep template modules fresh after login/competition switch/template edits.
+  useEffect(() => {
+    if (authToken && ["super_admin", "organizer", "event_coordinator", "judge"].includes(safeRoleKey)) {
+      refreshPermissions?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authToken, safeRoleKey]);
+
+  const userActions = useMemo(() => {
+    const actions = getUserActions(safeRoleKey);
+    // Staff roles: hide actions whose template modules the user no longer holds.
+    if (permissions && ["super_admin", "organizer", "event_coordinator", "judge"].includes(safeRoleKey)) {
+      return actions.filter((a) => {
+        const mods = ACTION_MODULES[a.label];
+        return !mods || mods.some((m) => permissions.includes(m));
+      });
+    }
+    return actions;
+  }, [safeRoleKey, permissions]);
+
+  const toDynamicLabel = (label) => formatActionLabel(label, groupLabel, groupLabelPlural);
 
   // Mobile bottom bar: Home + up to 2-3 primary route actions.
   // Captain order in roleConfig is My House -> Event Registration so both survive here.
@@ -103,6 +136,7 @@ export default function Dashboard({
       "My Events": "My Events",
       "My House": "My House",
       "Manage House Logo": "Logo",
+      "Role Configuration": "Roles",
     };
     return userActions
       .filter((a) => {
@@ -173,7 +207,7 @@ export default function Dashboard({
   const activeAction = actionPath !== "dashboard" ? actionPath : null;
 
   const handleActionClick = (label) => {
-    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const slug = getActionSlug(label, groupLabel, groupLabelPlural);
     navigate(`/dashboard/${slug}`);
     contentRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
   };
@@ -214,7 +248,7 @@ export default function Dashboard({
         onClose={handleCloseSidebar}
         sidebarOpen={sidebarOpen}
         onActionClick={handleActionClick}
-        activeAction={["settings", "profile"].includes(activeAction) ? "Profile" : (userActions.find((a) => toDynamicLabel(a.label).toLowerCase().replace(/[^a-z0-9]+/g, "-") === activeAction)?.label || (activeAction === "events" && safeRoleKey === "house_captain" ? "Event Registration" : null))}
+        activeAction={["settings", "profile"].includes(activeAction) ? "Profile" : (userActions.find((a) => getActionSlug(a.label, groupLabel, groupLabelPlural) === activeAction)?.label || (activeAction === "events" && safeRoleKey === "house_captain" ? "Event Registration" : null))}
 
         onSectionClick={handleSectionClick}
         activeSection={activeAction ? null : "home"}
@@ -235,12 +269,7 @@ export default function Dashboard({
                       return <ProfileSettings />;
                     }
                     const slugObj = userActions.find((a) => {
-                      const dynamicLabel = a.label
-                        .replace('Houses', groupLabelPlural || 'Houses')
-                        .replace('Groups', groupLabelPlural || 'Groups')
-                        .replace('House', groupLabel || 'House')
-                        .replace('Group', groupLabel || 'Group');
-                      return dynamicLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-") === activeAction;
+                      return getActionSlug(a.label, groupLabel, groupLabelPlural) === activeAction;
                     }) || (
                       // Legacy alias: old captain "Events" slug now lives at Event Registration
                       activeAction === "events" && safeRoleKey === "house_captain"

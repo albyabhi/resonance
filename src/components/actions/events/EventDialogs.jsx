@@ -11,16 +11,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from "../../ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from "../../ui/alert-dialog";
-import { getEventId } from "./eventConstants";
+import { Checkbox } from "../../ui/checkbox";
+import { getEventId, isEventActive } from "./eventConstants";
 
 const slugify = (s = "") => s.replace(/[^a-zA-Z0-9]+/g, "_");
 
@@ -118,179 +110,105 @@ export function ShareEventDialog({ event, onClose }) {
   );
 }
 
-export function DeleteEventDialog({
-  openEventId,
-  deletionImpact,
-  deletionLoading,
-  deletionConfirmText,
-  setDeletionConfirmText,
-  onCancel,
-  onConfirm,
-}) {
+export function EventAvailabilityDialog({ event, onClose, onConfirm }) {
+  const [includeInResults, setIncludeInResults] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (event) {
+      setIncludeInResults(event.include_in_results !== false);
+      setErr("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event?._id, event?.is_active]);
+
+  if (!event) return null;
+  const active = isEventActive(event);
+
+  const submit = async () => {
+    setErr("");
+    try {
+      setSaving(true);
+      await onConfirm?.(!active, includeInResults);
+      onClose?.();
+    } catch (e) {
+      setErr(e.message || "Something went wrong");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
-    <AlertDialog
-      open={!!openEventId}
-      onOpenChange={(open) => !open && onCancel?.()}
-    >
-      <AlertDialogContent className="max-w-lg">
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {deletionImpact && !deletionImpact.deletable ? (
-              <span className="text-destructive">Deletion blocked</span>
-            ) : deletionImpact?.groupScoreChanges?.length > 0 ? (
-              <span className="text-destructive">
-                Delete event — impact on standings
-              </span>
-            ) : (
-              <span>Delete event</span>
-            )}
-          </AlertDialogTitle>
-          {deletionLoading ? (
-            <AlertDialogDescription>
-              <span className="flex items-center gap-2 py-2">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                Assessing deletion impact…
-              </span>
-            </AlertDialogDescription>
-          ) : deletionImpact ? (
-            <AlertDialogDescription asChild>
-              <div className="space-y-3">
-                {deletionImpact.blockReason ? (
-                  <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
-                    {deletionImpact.blockReason}
-                  </div>
-                ) : (
-                  <>
-                    {deletionImpact.groupScoreChanges?.length > 0 && (
-                      <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm">
-                        <p className="mb-2 font-semibold text-destructive">
-                          This will affect group standings:
-                        </p>
-                        {deletionImpact.groupScoreChanges.map((g) => (
-                          <p key={g.group_id} className="text-xs">
-                            <span className="font-medium">{g.group_name}</span>:{" "}
-                            {g.current_score} → {g.new_score} ({g.delta} pts)
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                    <div className="text-sm text-muted-foreground">
-                      <p className="mb-1 font-medium text-foreground">
-                        This will permanently delete:
-                      </p>
-                      <ul className="space-y-0.5 text-xs">
-                        {deletionImpact.impact.teams > 0 && (
-                          <li>
-                            • {deletionImpact.impact.teams} team registration
-                            {deletionImpact.impact.teams !== 1 ? "s" : ""} (
-                            {deletionImpact.impact.participants} participant
-                            {deletionImpact.impact.participants !== 1
-                              ? "s"
-                              : ""}
-                            )
-                          </li>
-                        )}
-                        {deletionImpact.impact.scoreSheets > 0 && (
-                          <li>
-                            • {deletionImpact.impact.scoreSheets} score sheet
-                            {deletionImpact.impact.scoreSheets !== 1 ? "s" : ""}
-                          </li>
-                        )}
-                        {deletionImpact.impact.results.total > 0 && (
-                          <li>
-                            • {deletionImpact.impact.results.total} result
-                            {deletionImpact.impact.results.total !== 1
-                              ? "s"
-                              : ""}{" "}
-                            ({deletionImpact.impact.results.published} published,{" "}
-                            {deletionImpact.impact.results.draft} draft)
-                          </li>
-                        )}
-                        {deletionImpact.impact.appeals > 0 && (
-                          <li>
-                            • {deletionImpact.impact.appeals} filed appeal
-                            {deletionImpact.impact.appeals !== 1 ? "s" : ""}
-                          </li>
-                        )}
-                        {deletionImpact.impact.schedules > 0 && (
-                          <li>
-                            • {deletionImpact.impact.schedules} schedule
-                            {deletionImpact.impact.schedules !== 1 ? "s" : ""}
-                          </li>
-                        )}
-                        {deletionImpact.impact.judgeSessions > 0 && (
-                          <li>
-                            • {deletionImpact.impact.judgeSessions} judge session
-                            {deletionImpact.impact.judgeSessions !== 1
-                              ? "s"
-                              : ""}
-                          </li>
-                        )}
-                        {deletionImpact.impact.judgeAssignments > 0 && (
-                          <li>
-                            • {deletionImpact.impact.judgeAssignments} judge
-                            assignment
-                            {deletionImpact.impact.judgeAssignments !== 1
-                              ? "s"
-                              : ""}
-                          </li>
-                        )}
-                        {deletionImpact.impact.teams === 0 &&
-                          deletionImpact.impact.scoreSheets === 0 &&
-                          deletionImpact.impact.results.total === 0 && (
-                            <li>• No registrations or results — safe to delete</li>
-                          )}
-                      </ul>
-                    </div>
-                    {deletionImpact.groupScoreChanges?.length > 0 && (
-                      <div>
-                        <Label className="mb-1 block text-xs text-muted-foreground">
-                          Type event name to confirm:
-                        </Label>
-                        <Input
-                          type="text"
-                          value={deletionConfirmText}
-                          onChange={(e) =>
-                            setDeletionConfirmText(e.target.value)
-                          }
-                          placeholder={deletionImpact.event?.title || ""}
-                          className="h-11 text-sm"
-                        />
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </AlertDialogDescription>
-          ) : (
-            <AlertDialogDescription>
-              Delete this event and all associated data? This action cannot be
-              undone.
-            </AlertDialogDescription>
+    <Dialog open={!!event} onOpenChange={(o) => !o && onClose?.()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {active ? "Deactivate event" : "Activate event"}
+          </DialogTitle>
+          <DialogDescription>
+            <strong>{event.title || event.name}</strong>{" "}
+            {active
+              ? "will be hidden from the public catalog and will not accept new registrations. Existing data is kept."
+              : "will be visible again and open to registrations. Results will count toward group standings."}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {err && (
+            <p className="rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-sm text-destructive">
+              {err}
+            </p>
           )}
-        </AlertDialogHeader>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <AlertDialogCancel onClick={onCancel} className="min-h-[44px]">
-            Cancel
-          </AlertDialogCancel>
-          {deletionImpact && !deletionImpact.blockReason && !deletionLoading && (
-            <AlertDialogAction
-              onClick={onConfirm}
-              disabled={
-                deletionLoading ||
-                (deletionImpact.groupScoreChanges?.length > 0 &&
-                  deletionConfirmText !== deletionImpact.event?.title)
-              }
-              className="min-h-[44px] bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          {active && (
+            <label className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 p-3 text-sm">
+              <Checkbox
+                checked={includeInResults}
+                onCheckedChange={(checked) =>
+                  setIncludeInResults(checked === true)
+                }
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">
+                  Keep results in group standings
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Uncheck to exclude this event&apos;s results and points from
+                  group scores while it is inactive. Activating the event always
+                  restores counting.
+                </span>
+              </span>
+            </label>
+          )}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button
+              variant="outline"
+              onClick={onClose}
+              className="min-h-[44px] flex-1"
             >
-              {deletionImpact.groupScoreChanges?.length > 0
-                ? "Force delete event"
-                : "Delete event"}
-            </AlertDialogAction>
-          )}
+              Cancel
+            </Button>
+            <Button
+              onClick={submit}
+              disabled={saving}
+              className={`min-h-[44px] flex-1 text-white ${
+                active
+                  ? "bg-destructive hover:bg-destructive/90"
+                  : "bg-accent-amber hover:bg-accent-amber/90"
+              }`}
+            >
+              {saving
+                ? active
+                  ? "Deactivating…"
+                  : "Activating…"
+                : active
+                  ? "Deactivate event"
+                  : "Activate event"}
+            </Button>
+          </div>
         </div>
-      </AlertDialogContent>
-    </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 }
 

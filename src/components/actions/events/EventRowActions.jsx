@@ -7,8 +7,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu";
-import { MoreHorizontal, Pencil, UserCheck, Share2, Trash2, Eye } from "lucide-react";
-import { canDeleteEvent, getDeleteBlockedReason, getEventId } from "./eventConstants";
+import { MoreHorizontal, Pencil, Power, UserCheck, Share2, Eye } from "lucide-react";
+import {
+  canDeactivateEvent,
+  getDeactivationBlockedReason,
+  getEventId,
+  isEventActive,
+} from "./eventConstants";
 
 /**
  * Single shared row-action control for desktop + mobile.
@@ -24,23 +29,28 @@ export default function EventRowActions({
   onStatusChange,
   onDelay,
   onResume,
-  onDelete,
+  onToggleAvailability,
   align = "end",
   canManageJudges = true,
-  canDelete = true,
+  canChangeAvailability = true,
   canDelayResume = true,
 }) {
   const id = getEventId(event);
   const s = event?.status || "draft";
-  const deletable = canDelete && canDeleteEvent(event);
-  const deleteReason = !canDelete
-    ? "Only organizers can delete events"
-    : getDeleteBlockedReason(event?.status);
+  const active = isEventActive(event);
+
+  const deactivationReason = !canChangeAvailability
+    ? "Only organizers can change event availability"
+    : getDeactivationBlockedReason(event?.status);
+  const canToggle = canChangeAvailability && (active ? canDeactivateEvent(event) : true);
+  const availabilityLabel = active ? "Deactivate event" : "Activate event";
 
   // Coordinators may open/close registration (PATCH /status) but never
   // delay/resume (organizer-only routes) — hide those menu items for them.
-  const statusLabel =
-    s === "draft"
+  // Workflow changes are blocked while an event is inactive.
+  const statusLabel = !active
+    ? null
+    : s === "draft"
       ? "Open registration"
       : s === "registration_open"
         ? "Close registration"
@@ -62,7 +72,7 @@ export default function EventRowActions({
     onShare ||
     onViewRegistrations ||
     statusLabel ||
-    (canDelete && onDelete);
+    (canChangeAvailability && onToggleAvailability);
 
   // Edit (PUT /event/:id) is allowed for coordinators on assigned events only.
   // Keep the button — backend enforces ownership — but gate the overflow menu.
@@ -104,7 +114,7 @@ export default function EventRowActions({
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align={align} className="w-52">
+        <DropdownMenuContent align={align} className="w-56">
           <DropdownMenuLabel>Event actions</DropdownMenuLabel>
           {canManageJudges && (
             <DropdownMenuItem
@@ -137,17 +147,26 @@ export default function EventRowActions({
               {statusLabel}
             </DropdownMenuItem>
           )}
-          {canDelete && (
+          {!active && (
+            <DropdownMenuItem
+              disabled
+              className="min-h-[44px] text-muted-foreground"
+            >
+              Reactivate to change workflow status
+            </DropdownMenuItem>
+          )}
+          {canChangeAvailability && onToggleAvailability && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                disabled={!deletable}
-                title={deleteReason || undefined}
-                onSelect={() => deletable && onDelete?.(id)}
-                className="min-h-[44px] cursor-pointer text-destructive focus:text-destructive"
+                disabled={!canToggle}
+                title={active && !canToggle ? deactivationReason || undefined : undefined}
+                onSelect={() => canToggle && onToggleAvailability?.(event)}
+                className="min-h-[44px] cursor-pointer"
               >
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete{!deletable ? " (blocked)" : ""}
+                <Power className="mr-2 h-4 w-4" />
+                {availabilityLabel}
+                {active && !canToggle ? " (blocked)" : ""}
               </DropdownMenuItem>
             </>
           )}

@@ -403,6 +403,8 @@ export function useEventForm({ apiCall, competition, groupLabel, onSaved }) {
           enable_negative_marks: Boolean(event.enable_negative_marks),
           negative_max_deduction: event.negative_config?.max_deduction ?? 5,
           negative_require_reason: event.negative_config?.require_reason ?? true,
+          is_active: event.is_active !== false,
+          include_in_results: event.include_in_results !== false,
         });
         const roundsData = (schedules || [])
           .sort((a, b) => (a.round_no || 0) - (b.round_no || 0))
@@ -506,6 +508,11 @@ export function useEventForm({ apiCall, competition, groupLabel, onSaved }) {
         venue_id: sanitizedEventForm.venue_id,
         volunteers: sanitizedEventForm.volunteers,
         enable_blind_judging: sanitizedEventForm.enable_blind_judging,
+        is_active: eventForm.is_active !== false,
+        include_in_results:
+          eventForm.is_active === false
+            ? eventForm.include_in_results !== false
+            : true,
       };
       let savedEvent;
       if (editingEventId) {

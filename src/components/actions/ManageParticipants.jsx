@@ -15,7 +15,6 @@ import ParticipantToolbar from "./participants/ParticipantToolbar";
 import ParticipantTable from "./participants/ParticipantTable";
 import ParticipantFormModal from "./participants/ParticipantFormModal";
 import ParticipantStatusDialog from "./participants/ParticipantStatusDialog";
-import ParticipantDeleteDialog from "./participants/ParticipantDeleteDialog";
 import ParticipantLinksDialog from "./participants/ParticipantLinksDialog";
 
 function ManageParticipants() {
@@ -52,7 +51,6 @@ function ManageParticipants() {
     getGroupName,
     fetchParticipants,
     prependParticipant,
-    removeParticipants,
     setParticipants,
   } = useParticipants({ token, competitionId: competition?._id });
 
@@ -67,9 +65,6 @@ function ManageParticipants() {
   const [statusValue, setStatusValue] = useState("");
   const [statusReason, setStatusReason] = useState("");
   const [statusSaving, setStatusSaving] = useState(false);
-
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleteSaving, setDeleteSaving] = useState(false);
 
   const [bulkLinks, setBulkLinks] = useState(null);
   const [linksOpen, setLinksOpen] = useState(false);
@@ -224,31 +219,6 @@ function ManageParticipants() {
     }
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleteSaving(true);
-    setError("");
-    try {
-      if (deleteTarget.type === "bulk") {
-        await apiCall(API_ROUTES.PARTICIPANTS.BULK_DELETE, {
-          method: "DELETE",
-          body: JSON.stringify({ ids: selectedIds }),
-        });
-        removeParticipants(selectedIds);
-        toast.success("Participants deleted");
-      } else {
-        await apiCall(API_ROUTES.PARTICIPANTS.DELETE(deleteTarget.id), { method: "DELETE" });
-        removeParticipants([deleteTarget.id]);
-        toast.success("Participant deleted");
-      }
-      setDeleteTarget(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDeleteSaving(false);
-    }
-  };
-
   const handleClearFilters = () => {
     setSearchInput("");
     setFilterGroup("");
@@ -312,7 +282,6 @@ function ManageParticipants() {
               onImport={() => setImportOpen(true)}
               onExport={() => setExportOpen(true)}
               onBulkLinks={handleBulkLinks}
-              onBulkDelete={() => setDeleteTarget({ type: "bulk" })}
               linksLoading={linksLoading}
             />
             <ParticipantTable
@@ -322,7 +291,6 @@ function ManageParticipants() {
               onEdit={openEdit}
               onStatus={(stu) => { setStatusTarget(stu); setStatusValue(""); setStatusReason(""); }}
               onLink={handleRegenerateSingle}
-              onDelete={(stu) => setDeleteTarget({ type: "single", id: stu._id })}
               getGroupName={getGroupName}
               groupLabel={groupLabel}
               isInitialLoading={isInitialLoading}
@@ -378,14 +346,6 @@ function ManageParticipants() {
         onConfirm={handleStatusConfirm}
         onClose={() => { setStatusTarget(null); setStatusValue(""); setStatusReason(""); }}
         saving={statusSaving}
-      />
-
-      <ParticipantDeleteDialog
-        target={deleteTarget}
-        selectedCount={selectedIds.length}
-        onConfirm={handleConfirmDelete}
-        onClose={() => setDeleteTarget(null)}
-        deleting={deleteSaving}
       />
 
       <ParticipantLinksDialog

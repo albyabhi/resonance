@@ -60,7 +60,19 @@ export const refreshAccessToken = async () => {
       body: JSON.stringify({ refresh_token: refreshToken }),
     }, false);
 
-    if (!response.ok) throw new Error('Failed to refresh token');
+    if (!response.ok) {
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {
+        // ignore non-JSON body
+      }
+      if (payload?.code === "MEMBERSHIP_INACTIVE") {
+        toast.error(payload.message || "Your access has been deactivated.");
+        window.dispatchEvent(new Event("LOGOUT"));
+      }
+      throw new Error('Failed to refresh token');
+    }
 
     const data = await response.json();
     const newToken = data.access_token;
@@ -156,6 +168,11 @@ export const apiJson = async (url, options = {}) => {
       code: payload?.code,
     });
     
+    if (response.status === 403 && payload?.code === "MEMBERSHIP_INACTIVE") {
+      toast.error(payload.message || "Your access to this organization has been deactivated.");
+      window.dispatchEvent(new Event("LOGOUT"));
+    }
+
     const error = new Error(friendlyMessage);
     error.status = response.status;
     error.payload = payload;
@@ -208,8 +225,6 @@ export const API_ROUTES = {
     BULK_JSON: '/api/participants/bulkJson',
     BULK: '/api/participants/bulk',
     UPDATE: (id) => `/api/participants/${id}`,
-    DELETE: (id) => `/api/participants/${id}`,
-    BULK_DELETE: '/api/participants/bulk/remove',
     SETUP_LINKS_BULK: '/api/participants/setup-links/bulk',
     SETUP_LINK_REGENERATE: (id) => `/api/participants/${id}/setup-link/regenerate`,
     STATUS: (id) => `/api/participants/${id}/status`,
@@ -234,7 +249,7 @@ export const API_ROUTES = {
     GET: (id) => `/api/event/${id}`,
     CREATE: '/api/event',
     UPDATE: (id) => `/api/event/${id}`,
-    DELETE: (id) => `/api/event/${id}`,
+    ACTIVE: (id) => `/api/event/${id}/active`,
     USAGE: '/api/event/usage',
     COORDINATORS: '/api/event/coordinators',
     JUDGES: '/api/event/judges',
@@ -367,11 +382,26 @@ export const API_ROUTES = {
     CREATE: '/api/users',
     GET: (id) => `/api/users/${id}`,
     UPDATE: (id) => `/api/users/${id}`,
-    DELETE: (id) => `/api/users/${id}`,
     SETUP_LINK: (id) => `/api/user/setup-link/${id}`,
     SEARCH: '/api/users/search',
     PROFILE: '/api/profile',
   },
+
+  // Role templates & per-user module assignments
+  ROLE_TEMPLATES: {
+    BASE: '/api/role-templates',
+    CATALOG: '/api/role-templates/catalog',
+    LIST: (params = {}) => {
+      const q = new URLSearchParams(params).toString();
+      return `/api/role-templates${q ? `?${q}` : ''}`;
+    },
+    CREATE: '/api/role-templates',
+    UPDATE: (id) => `/api/role-templates/${id}`,
+    DELETE: (id) => `/api/role-templates/${id}`,
+    ASSIGNMENT: (membershipId) => `/api/role-templates/assignments/${membershipId}`,
+  },
+
+  AUTH_PERMISSIONS: '/api/auth/permissions',
 
   // Notifications
   NOTIFICATIONS: {
