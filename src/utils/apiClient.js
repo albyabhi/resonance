@@ -76,14 +76,18 @@ export const refreshAccessToken = async () => {
 
     const data = await response.json();
     const newToken = data.access_token;
+    const nextPermissions = Array.isArray(data.permissions) ? data.permissions : undefined;
 
     const auth = getAuthState();
     if (auth) {
       auth.token = newToken;
+      if (nextPermissions) auth.permissions = nextPermissions;
       localStorage.setItem("auth", JSON.stringify(auth));
     }
 
-    window.dispatchEvent(new CustomEvent('TOKEN_UPDATED', { detail: { token: newToken } }));
+    window.dispatchEvent(new CustomEvent('TOKEN_UPDATED', {
+      detail: { token: newToken, permissions: nextPermissions },
+    }));
     return newToken;
   })();
 

@@ -15,7 +15,7 @@ const listFrom = (payload, key) => {
 
 export default function useDashboardData() {
   const { token, competition, isAuthReady } = useAuth();
-  const { hasAnyRole } = usePermission();
+  const { hasAnyRole, hasAnyModule } = usePermission();
   const { lastUpdate } = useRealtime() || {};
   const [data, setData] = useState({
     scoreboard: [],
@@ -73,8 +73,9 @@ export default function useDashboardData() {
           endpoints.push(Promise.resolve(null));
         }
 
-        // Index 6: system usage (admin only)
-        if (hasAnyRole("organizer", "super_admin")) {
+        // Index 6: system usage (staff with events.view; legacy organizer/super_admin fallback)
+        const canFetchUsage = hasAnyModule("events.view") ?? hasAnyRole("organizer", "super_admin");
+        if (canFetchUsage) {
           endpoints.push(apiCall(`/api/event/usage${competitionQuery}`));
         }
 
@@ -92,7 +93,7 @@ export default function useDashboardData() {
         const participantStatsRes = responses[5]?.status === "fulfilled" && responses[5].value ? responses[5].value : { overall: { topPerformers: [], mostParticipations: [] }, byGroup: {} };
 
         let sysStats = null;
-        if (hasAnyRole("organizer", "super_admin") && responses[6]?.status === "fulfilled" && responses[6].value) {
+        if (canFetchUsage && responses[6]?.status === "fulfilled" && responses[6].value) {
           sysStats = responses[6].value;
         }
 
@@ -118,7 +119,7 @@ export default function useDashboardData() {
     return () => {
       mounted = false;
     };
-  }, [token, competition, isAuthReady, hasAnyRole, lastUpdate]);
+  }, [token, competition, isAuthReady, hasAnyRole, hasAnyModule, lastUpdate]);
 
   return { data, loading, error };
 }

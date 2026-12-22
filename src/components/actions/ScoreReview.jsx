@@ -39,9 +39,9 @@ const flowSteps = [
 
 const ScoreReview = () => {
   const { token } = useAuth();
-  const { hasAnyRole } = usePermission();
+  const { hasAnyRole, hasModule } = usePermission();
   const { lastUpdate } = useRealtime() || {};
-  const canApprove = hasAnyRole("organizer", "super_admin");
+  const canApprove = hasModule("results.approve") ?? hasAnyRole("organizer", "super_admin");
 
   const [activeTab, setActiveTab] = useState("pending");
 

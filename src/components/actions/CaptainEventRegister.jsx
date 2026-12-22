@@ -284,7 +284,7 @@ export default function CaptainEventRegister() {
     if (!switchResp?.access_token || !switchResp?.competition) {
       throw new Error("Competition switch failed");
     }
-    login(switchResp.user, switchResp.access_token, switchResp.refresh_token, switchResp.competition);
+    login(switchResp.user, switchResp.access_token, switchResp.refresh_token, switchResp.competition, switchResp.permissions);
     const retryResp = await submitRegisterRequest(selectedEvent, selectedParticipantIds, teamName);
     return retryResp;
   }, [login, selectedEvent, selectedParticipantIds, teamName, token, submitRegisterRequest]);

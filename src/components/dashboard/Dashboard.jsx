@@ -62,25 +62,6 @@ const actionComponents = {
   "Role Configuration": ManageRoleTemplates,
 };
 
-// Dashboard action label -> template modules that unlock it (staff roles only;
-// participant/captain keep legacy roleConfig visibility).
-const ACTION_MODULES = {
-  "Manage Users": ["users.manage"],
-  "Manage Competition": ["competition.manage", "competition.setup"],
-  "Activity Logs": ["logs.view"],
-  "Manage Events": ["events.view"],
-  "Manage Venues": ["venues.view"],
-  "Manage Houses": ["groups.manage"],
-  "Manage Participants": ["participants.manage", "participants.view"],
-  "Event Participants": ["participants.view"],
-  "Assign Chest Numbers": ["teams.chest"],
-  "Result Submissions": ["results.view"],
-  "Export Report": ["reports.export"],
-  "Judge Dashboard": ["judge.scoring"],
-  "My Scores": ["judge.scoring"],
-  "Role Configuration": ["templates.manage"],
-};
-
 export default function Dashboard({
   mobileOpen = false,
   setMobileOpen,
@@ -89,29 +70,29 @@ export default function Dashboard({
 }) {
   const { role: contextRole, refreshPermissions, token: authToken } = useAuth();
   const { groupLabel, groupLabelPlural } = useCompetition();
-  const { hasAnyRole, permissions } = usePermission();
+  const { hasAnyRole, permissions, hasModule } = usePermission();
   const safeRoleKey = normalizeRole(contextRole);
   const cfg = roleConfig[safeRoleKey] ?? roleConfig.viewer;
+  const isStaffRoleKey = ["super_admin", "organizer", "event_coordinator", "judge"].includes(safeRoleKey);
 
   // Keep template modules fresh after login/competition switch/template edits.
   useEffect(() => {
-    if (authToken && ["super_admin", "organizer", "event_coordinator", "judge"].includes(safeRoleKey)) {
+    if (authToken && isStaffRoleKey) {
       refreshPermissions?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authToken, safeRoleKey]);
 
-  const userActions = useMemo(() => {
-    const actions = getUserActions(safeRoleKey);
-    // Staff roles: hide actions whose template modules the user no longer holds.
-    if (permissions && ["super_admin", "organizer", "event_coordinator", "judge"].includes(safeRoleKey)) {
-      return actions.filter((a) => {
-        const mods = ACTION_MODULES[a.label];
-        return !mods || mods.some((m) => permissions.includes(m));
-      });
-    }
-    return actions;
-  }, [safeRoleKey, permissions]);
+  // Staff capabilities are module-driven; non-staff identity roles keep legacy layout flags.
+  const canStandings = hasModule("results.view") ?? Boolean(cfg.modules?.standings);
+  const canEvents = hasModule("events.view") ?? Boolean(cfg.modules?.events);
+  const canStatusWidget = hasModule("events.view") ?? hasAnyRole("super_admin", "organizer", "event_coordinator");
+
+  // Staff roles: actions are filtered by held template modules. Non-staff keep legacy role list.
+  const userActions = useMemo(
+    () => getUserActions(safeRoleKey, permissions),
+    [safeRoleKey, permissions]
+  );
 
   const toDynamicLabel = (label) => formatActionLabel(label, groupLabel, groupLabelPlural);
 
@@ -310,7 +291,7 @@ export default function Dashboard({
               path=""
               element={
                 <div className="flex flex-col gap-4 sm:gap-6">
-                  {hasAnyRole("super_admin", "organizer", "event_coordinator") && (
+                  {canStatusWidget && (
                     <DashboardStatusWidget summary={dashData?.statusSummary} loading={dashLoading} />
                   )}
                   <div ref={standingsRef} className="scroll-mt-20 min-w-0">
@@ -318,7 +299,7 @@ export default function Dashboard({
                   </div>
 
                   <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
-                    {cfg.modules.events && (
+                    {canEvents && (
                       <div ref={eventsRef} className="max-w-full scroll-mt-20 overflow-hidden lg:col-span-12">
                         <RecentEvents />
                       </div>
@@ -378,7 +359,7 @@ export default function Dashboard({
               </>
             ) : (
               <>
-            {cfg.modules.standings && (
+            {canStandings && (
               <button onClick={() => handleSectionClick("standings")}
                 className="flex min-h-[56px] flex-col items-center justify-center w-full h-full space-y-1 px-1"
                 style={{ color: "var(--muted-foreground)" }}>
@@ -386,7 +367,7 @@ export default function Dashboard({
                 <span className="text-[10px] font-medium leading-tight">Standings</span>
               </button>
             )}
-            {cfg.modules.events && (
+            {canEvents && (
               <button onClick={() => handleSectionClick("events")}
                 className="flex min-h-[56px] flex-col items-center justify-center w-full h-full space-y-1 px-1"
                 style={{ color: "var(--muted-foreground)" }}>

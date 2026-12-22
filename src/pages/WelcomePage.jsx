@@ -126,7 +126,7 @@ export default function WelcomePage() {
       if (!res.ok) throw new Error(data.message || 'Failed to select competition');
       
       // Update local auth context
-      login(data.user, data.access_token || token, data.refresh_token || refreshToken, data.competition);
+      login(data.user, data.access_token || token, data.refresh_token || refreshToken, data.competition, data.permissions);
       
       toast.success(`Entered: ${data.competition.name}`);
       navigate('/dashboard');

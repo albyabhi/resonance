@@ -266,16 +266,20 @@ export default function DashboardVisuals() {
   const navigate = useNavigate();
   const { data, loading, error } = useDashboardData();
   const { role, user, token } = useAuth();
-  const { hasAnyRole, hasRole } = usePermission();
+  const { hasAnyRole, hasRole, hasModule, isStaff, permissions } = usePermission();
   const { groupLabel = "House", groupLabelPlural = "Houses" } = useCompetition() || {};
   const userHouseId = user?.house?._id || user?.house;
   const userGroupId = getId(userHouseId);
+
+  // Staff judge widgets follow the `judge.scoring` module, not the legacy role
+  // name. Non-staff identity roles (module checks return null) keep role rules.
+  const canJudge = hasModule("judge.scoring") ?? hasRole("judge");
 
   const [judgeAssignments, setJudgeAssignments] = useState([]);
   const [judgeSheets, setJudgeSheets] = useState([]);
 
   useEffect(() => {
-    if (!token || role !== "judge") return;
+    if (!token || !canJudge) return;
     const fetchJudgeData = async () => {
       try {
         const [assignRes, sheetsRes] = await Promise.all([
@@ -289,7 +293,7 @@ export default function DashboardVisuals() {
       }
     };
     fetchJudgeData();
-  }, [token, role]);
+  }, [token, canJudge]);
 
   if (loading) return null;
 
@@ -497,18 +501,18 @@ export default function DashboardVisuals() {
   const ROLE_LAYOUTS = {
     admin: {
       grid: [
-        { widget: STANDINGS, span: 7, description: `${groupLabelPlural} ranked by approved points` },
-        { widget: RESULT_PROGRESS, span: 5 },
-        { widget: PARTICIPANT_HIGHLIGHTS, span: 5 },
-        { widget: RECENT_WINNERS, span: 7, description: "Latest released event results" },
-        { widget: UPCOMING_EVENTS, span: 12 },
-        { widget: CHART, span: 12 },
+        { widget: STANDINGS, span: 7, description: `${groupLabelPlural} ranked by approved points`, requires: "results.view" },
+        { widget: RESULT_PROGRESS, span: 5, requires: "results.view" },
+        { widget: PARTICIPANT_HIGHLIGHTS, span: 5, requires: "participants.view" },
+        { widget: RECENT_WINNERS, span: 7, description: "Latest released event results", requires: "results.view" },
+        { widget: UPCOMING_EVENTS, span: 12, requires: "events.view" },
+        { widget: CHART, span: 12, requires: "results.view" },
       ],
       stats: [
-        { title: "Events running", value: liveEvents.length, subtitle: `${nextEvents.length} open or upcoming`, icon: Flag, variant: "indigo", delay: 0.1 },
-        { title: "Completed events", value: completedEvents.length, subtitle: `${events.length} total events`, icon: CheckCircle, variant: "emerald", delay: 0.2 },
-        { title: "Pending results", value: pendingCount, subtitle: "Need review before points count", icon: ClipboardCheck, variant: "amber", delay: 0.3 },
-        { title: "Current leader", value: leader ? getScoreboardName(leader) : "-", subtitle: leader ? `${getScoreboardPoints(leader).toLocaleString()} pts` : "No points yet", icon: Trophy, variant: "violet", delay: 0.4 },
+        { title: "Events running", value: liveEvents.length, subtitle: `${nextEvents.length} open or upcoming`, icon: Flag, variant: "indigo", delay: 0.1, requires: "events.view" },
+        { title: "Completed events", value: completedEvents.length, subtitle: `${events.length} total events`, icon: CheckCircle, variant: "emerald", delay: 0.2, requires: "events.view" },
+        { title: "Pending results", value: pendingCount, subtitle: "Need review before points count", icon: ClipboardCheck, variant: "amber", delay: 0.3, requires: "results.view" },
+        { title: "Current leader", value: leader ? getScoreboardName(leader) : "-", subtitle: leader ? `${getScoreboardPoints(leader).toLocaleString()} pts` : "No points yet", icon: Trophy, variant: "violet", delay: 0.4, requires: "results.view" },
       ],
       statSpan: 3,
     },
@@ -555,38 +559,81 @@ export default function DashboardVisuals() {
     },
   };
 
-  const renderDashboardByRole = (kind) => {
-    if (kind === "judge") return renderJudgeWidgets();
-
-    const layout = ROLE_LAYOUTS[kind];
+  // Staff home widgets are capability-driven: hide widgets whose required
+  // module is not held (when permissions are loaded; unknown → keep legacy).
+  const filterLayoutByModules = (layout) => {
     if (!layout) return null;
+    const allowed = (item) => !item.requires || (hasModule(item.requires) ?? true);
+    return {
+      ...layout,
+      grid: (layout.grid || []).filter(allowed),
+      stats: (layout.stats || []).filter(allowed),
+    };
+  };
 
+  const renderLayout = (layout) => {
+    if (!layout) return null;
+    const stats = layout.stats || [];
+    const grid = layout.grid || [];
+    if (stats.length === 0 && grid.length === 0) return null;
     return (
       <div className="flex w-full flex-col gap-4 sm:gap-6">
-        {layout.stats.length > 0 && (
+        {stats.length > 0 && (
           <div className="grid grid-cols-2 gap-3 sm:gap-6 w-full lg:grid-cols-12">
-            {layout.stats.map((card, i) => (
+            {stats.map((card, i) => (
               <div key={`stat-${i}`} className={colSpan(layout.statSpan)}>
                 <StatCard {...card} />
               </div>
             ))}
           </div>
         )}
-        <div className="grid grid-cols-1 gap-4 sm:gap-6 w-full lg:grid-cols-12">
-          {layout.grid.map((item, i) => (
-            <div key={`widget-${i}`} className={`${colSpan(item.span)} min-w-0`}>
-              {sectionWidget(item.widget, item)}
-            </div>
-          ))}
-        </div>
+        {grid.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 sm:gap-6 w-full lg:grid-cols-12">
+            {grid.map((item, i) => (
+              <div key={`widget-${i}`} className={`${colSpan(item.span)} min-w-0`}>
+                {sectionWidget(item.widget, item)}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   };
 
+  const renderDashboardByRole = (kind) => {
+    if (kind === "judge") return renderJudgeWidgets();
+    return renderLayout(ROLE_LAYOUTS[kind]);
+  };
+
+  // Staff: capability-filtered admin widgets + judge widgets whenever
+  // `judge.scoring` is held (not tied to the legacy judge role).
+  const renderStaffDashboard = () => {
+    const layoutNode = renderLayout(filterLayoutByModules(ROLE_LAYOUTS.admin));
+    const judgeNode = canJudge ? renderJudgeWidgets() : null;
+    if (!layoutNode && !judgeNode) {
+      return (
+        <SectionCard title="Dashboard" description="No dashboard modules are assigned to your account">
+          <EmptyPanel
+            icon={ClipboardList}
+            message="Your role template or custom privileges do not include dashboard modules for this competition. Ask an administrator to grant access."
+          />
+        </SectionCard>
+      );
+    }
+    return (
+      <>
+        {layoutNode}
+        {judgeNode}
+      </>
+    );
+  };
+
+  const useCapabilityLayout = isStaff && Array.isArray(permissions);
+
   return (
     <div className="flex w-full flex-col gap-4 sm:gap-6">
       <FadeIn delay={0.1}>
-        {renderDashboardByRole(dashboardKind)}
+        {useCapabilityLayout ? renderStaffDashboard() : renderDashboardByRole(dashboardKind)}
       </FadeIn>
     </div>
   );

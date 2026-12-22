@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { useAuth } from "../AuthContext";
 import { useCompetition } from "../../context/CompetitionContext";
 import { useRealtime } from "../../context/RealtimeContext";
+import usePermission from "../../hooks/usePermission";
 import ManageJudges from "./ManageJudges";
 import { Button } from "../ui/button";
 import { useEvents } from "./events/useEvents";
@@ -64,20 +65,24 @@ const ManageEvents = () => {
   });
 
   const isCoordinator = role === "event_coordinator";
-  const canAdd = !isCoordinator;
-  // Coordinators: edit + open/close registration only. No create/availability,
-  // no delay/resume, no judge management (all 403 on the backend).
-  const canChangeAvailability = !isCoordinator;
-  const canDelayResume = !isCoordinator;
-  const canManageJudges = !isCoordinator;
-  const showFormTab = !isCoordinator || form.editingEventId;
+  const { hasModule } = usePermission();
+  // Staff capabilities follow the module catalog (legacy role fallback while
+  // permissions are unknown). Coordinators keep custom-privilege overrides.
+  const canAdd = hasModule("events.create") ?? !isCoordinator;
+  const canEdit = hasModule("events.edit") ?? true;
+  const canChangeAvailability = hasModule("events.manage") ?? !isCoordinator;
+  const canDelayResume = hasModule("events.manage") ?? !isCoordinator;
+  const canManageJudges = hasModule("judges.assign") ?? !isCoordinator;
+  const showFormTab = canEdit || canAdd;
 
   const startAdd = () => {
+    if (!canAdd) return;
     form.startAdd();
     setActiveTab("form");
   };
 
   const startEdit = async (evt) => {
+    if (!canEdit) return;
     try {
       await form.startEdit(evt);
       setActiveTab("form");
@@ -154,11 +159,11 @@ const ManageEvents = () => {
                 usageByEventId={usageByEventId}
                 loading={loading}
                 groupLabel={groupLabel}
-                onEdit={startEdit}
+                onEdit={canEdit ? startEdit : undefined}
                 onShare={setSharingEvent}
                 onViewRegistrations={setViewingRegistrations}
                 onManageJudges={canManageJudges ? setManagingJudges : undefined}
-                onStatusChange={changeStatus}
+                onStatusChange={canEdit ? changeStatus : undefined}
                 onDelay={canDelayResume ? (id) => setDelayResume({ action: "delay", eventId: id }) : undefined}
                 onResume={canDelayResume ? (id) => setDelayResume({ action: "resume", eventId: id }) : undefined}
                 onToggleAvailability={
@@ -166,6 +171,7 @@ const ManageEvents = () => {
                 }
                 onAdd={startAdd}
                 canAdd={canAdd}
+                canEdit={canEdit}
                 canManageJudges={canManageJudges}
                 canChangeAvailability={canChangeAvailability}
                 canDelayResume={canDelayResume}

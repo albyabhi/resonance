@@ -92,7 +92,7 @@ export default function CompetitionSwitcher({ collapsed = false, onSwitched = ()
       if (!data?.access_token || !data?.competition) {
         throw new Error(data?.message || "Failed to switch competition");
       }
-      login(data.user, data.access_token, data.refresh_token, data.competition);
+      login(data.user, data.access_token, data.refresh_token, data.competition, data.permissions);
       setOpen(false);
       onSwitched();
       navigate("/dashboard");

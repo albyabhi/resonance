@@ -85,7 +85,7 @@ export default function ParticipantLoginPage() {
   }, [compType, groupLabel]);
 
   const finishParticipantLogin = (data, successMessage) => {
-    login(data.user, data.access_token, data.refresh_token, data.competition);
+    login(data.user, data.access_token, data.refresh_token, data.competition, data.permissions);
     toast.success(successMessage || `Welcome back, ${data.user?.name}!`);
 
     if (eventIdFromUrl) {

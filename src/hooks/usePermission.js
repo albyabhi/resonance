@@ -36,21 +36,24 @@ export default function usePermission() {
     return cfg?.title || resolvedRole;
   }, [resolvedRole]);
 
-  // Template modules returned by the backend (null = not loaded yet -> legacy role rules).
+  // Template modules returned by the backend. Null means "not applicable /
+  // not loaded": non-staff identity roles keep their legacy rules, and staff
+  // sessions without a loaded payload fall back to role checks.
   const hasModule = useMemo(() => {
     return (mod) => {
       if (!mod) return true;
-      if (!permissions) return null; // unknown: caller should fall back to role checks
+      if (!isStaff || !permissions) return null;
       return permissions.includes(mod);
     };
-  }, [permissions]);
+  }, [isStaff, permissions]);
 
   const hasAnyModule = useMemo(() => {
     return (...mods) => {
-      if (!permissions) return null;
+      if (!mods.length) return true;
+      if (!isStaff || !permissions) return null;
       return mods.some((m) => permissions.includes(m));
     };
-  }, [permissions]);
+  }, [isStaff, permissions]);
 
   return {
     hasRole,

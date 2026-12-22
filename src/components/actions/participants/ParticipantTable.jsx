@@ -65,6 +65,7 @@ export default function ParticipantTable({
   onPageChange,
   onClearFilters,
   onAdd,
+  canManage = true,
 }) {
   if (isInitialLoading) {
     return (
@@ -92,11 +93,13 @@ export default function ParticipantTable({
         <Users className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden />
         <p className="mt-2 text-sm font-semibold text-card-foreground">No participants found</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Try clearing filters, or add the first participant. Participants can also self-serve via Participant Login → Claim.
+          Try clearing filters{canManage ? ", or add the first participant" : ""}. Participants can also self-serve via Participant Login → Claim.
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <Button variant="outline" onClick={onClearFilters}>Clear filters</Button>
-          <Button onClick={onAdd} className="bg-accent-amber text-white hover:bg-accent-amber/90">Add participant</Button>
+          {canManage && (
+            <Button onClick={onAdd} className="bg-accent-amber text-white hover:bg-accent-amber/90">Add participant</Button>
+          )}
         </div>
       </Card>
     );
@@ -128,17 +131,21 @@ export default function ParticipantTable({
                 <p className="text-xs text-muted-foreground">{groupLabel}: <span className="font-medium text-card-foreground">{getGroupName(stu.group_id?._id || stu.group_id)}</span></p>
                 <p className="text-[11px] mt-1 text-muted-foreground">ID: {stu.unique_id}</p>
               </div>
-              <Checkbox
-                aria-label={`Select ${stu.name}`}
-                checked={selectedIds.includes(stu._id)}
-                onCheckedChange={() => onToggleSelect(stu._id)}
-              />
+              {canManage && (
+                <Checkbox
+                  aria-label={`Select ${stu.name}`}
+                  checked={selectedIds.includes(stu._id)}
+                  onCheckedChange={() => onToggleSelect(stu._id)}
+                />
+              )}
             </div>
-            <div className="mt-3 flex gap-2">
-              <Button variant="outline" size="sm" className="flex-1" onClick={() => onEdit(stu)}>Edit</Button>
-              <Button variant="outline" size="sm" className="flex-1" onClick={() => onLink(stu)} disabled={linksLoading}>Link</Button>
-              <Button variant="outline" size="sm" className="flex-1" onClick={() => onStatus(stu)}>Status</Button>
-            </div>
+            {canManage && (
+              <div className="mt-3 flex gap-2">
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => onEdit(stu)}>Edit</Button>
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => onLink(stu)} disabled={linksLoading}>Link</Button>
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => onStatus(stu)}>Status</Button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -147,25 +154,27 @@ export default function ParticipantTable({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-10" />
+              {canManage && <TableHead className="w-10" />}
               <TableHead>Name</TableHead>
               <TableHead>Status</TableHead>
               <TableHead title="Password set = Active. Otherwise share a setup link or ask them to Claim.">Access</TableHead>
               <TableHead>Class</TableHead>
               <TableHead>{groupLabel}</TableHead>
-              <TableHead>Actions</TableHead>
+              {canManage && <TableHead>Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {participants.map((stu) => (
               <TableRow key={stu._id}>
-                <TableCell>
-                  <Checkbox
-                    aria-label={`Select ${stu.name}`}
-                    checked={selectedIds.includes(stu._id)}
-                    onCheckedChange={() => onToggleSelect(stu._id)}
-                  />
-                </TableCell>
+                {canManage && (
+                  <TableCell>
+                    <Checkbox
+                      aria-label={`Select ${stu.name}`}
+                      checked={selectedIds.includes(stu._id)}
+                      onCheckedChange={() => onToggleSelect(stu._id)}
+                    />
+                  </TableCell>
+                )}
                 <TableCell className="text-card-foreground">
                   <span className="font-medium">{stu.name}</span>
                   <span className="block text-[11px] text-muted-foreground">{stu.unique_id}</span>
@@ -182,14 +191,16 @@ export default function ParticipantTable({
                 </TableCell>
                 <TableCell className="text-card-foreground">{stu.class}</TableCell>
                 <TableCell className="text-card-foreground">{getGroupName(stu.group_id?._id || stu.group_id)}</TableCell>
-                <TableCell>
-                  <RowMenu
-                    onEdit={() => onEdit(stu)}
-                    onStatus={() => onStatus(stu)}
-                    onLink={() => onLink(stu)}
-                    linksLoading={linksLoading}
-                  />
-                </TableCell>
+                {canManage && (
+                  <TableCell>
+                    <RowMenu
+                      onEdit={() => onEdit(stu)}
+                      onStatus={() => onStatus(stu)}
+                      onLink={() => onLink(stu)}
+                      linksLoading={linksLoading}
+                    />
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

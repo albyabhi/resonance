@@ -19,9 +19,13 @@ import ParticipantLinksDialog from "./participants/ParticipantLinksDialog";
 
 function ManageParticipants() {
   const { token } = useAuth();
-  const { hasRole } = usePermission();
+  const { hasRole, hasModule } = usePermission();
   const { competition, groupLabel } = useCompetition();
   const isSuperAdmin = hasRole("super_admin");
+  // Staff: list visibility follows participants.view (route), mutations follow
+  // participants.manage, imports follow imports.manage. Unknown → legacy.
+  const canManage = hasModule("participants.manage") ?? true;
+  const canImport = hasModule("imports.manage") ?? isSuperAdmin;
 
   const {
     apiCall,
@@ -79,11 +83,13 @@ function ManageParticipants() {
   };
 
   const openAdd = () => {
+    if (!canManage) return;
     setEditingParticipant(null);
     setFormOpen(true);
   };
 
   const openEdit = (stu) => {
+    if (!canManage) return;
     setEditingParticipant(stu);
     setFormOpen(true);
   };
@@ -276,8 +282,9 @@ function ManageParticipants() {
               selectedCount={selectedIds.length}
               onSelectPage={selectPage}
               onClearSelection={clearSelection}
-              canSelectPage={participants.length > 0 && selectedIds.length === 0}
-              isSuperAdmin={isSuperAdmin}
+              canSelectPage={canManage && participants.length > 0 && selectedIds.length === 0}
+              canManage={canManage}
+              canImport={canImport}
               onAdd={openAdd}
               onImport={() => setImportOpen(true)}
               onExport={() => setExportOpen(true)}
@@ -302,13 +309,14 @@ function ManageParticipants() {
               onPageChange={setPage}
               onClearFilters={handleClearFilters}
               onAdd={openAdd}
+              canManage={canManage}
             />
           </CardContent>
         </Card>
       </div>
 
       <ParticipantFormModal
-        open={formOpen}
+        open={formOpen && canManage}
         initial={editingParticipant}
         groups={groups}
         groupLabel={groupLabel}
@@ -325,14 +333,14 @@ function ManageParticipants() {
               Upload a CSV/Excel file. Setup links are shown on the Done step.
             </DialogDescription>
           </DialogHeader>
-          {isSuperAdmin ? (
+          {canImport ? (
             <ImportParticipants
               groups={groups}
               groupLabel={groupLabel}
               onDone={() => { setImportOpen(false); fetchParticipants(); }}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">Import is available to super admins only.</p>
+            <p className="text-sm text-muted-foreground">Import requires the Import Participants permission.</p>
           )}
         </DialogContent>
       </Dialog>
@@ -360,7 +368,7 @@ function ManageParticipants() {
       />
 
       <ExportParticipantsDialog
-        open={exportOpen}
+        open={exportOpen && canManage}
         onOpenChange={setExportOpen}
         groups={groups}
         groupLabel={groupLabel}

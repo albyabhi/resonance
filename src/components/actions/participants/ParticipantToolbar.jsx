@@ -22,7 +22,8 @@ export default function ParticipantToolbar({
   onSelectPage,
   onClearSelection,
   canSelectPage,
-  isSuperAdmin,
+  canManage = true,
+  canImport = false,
   onAdd,
   onImport,
   onExport,
@@ -86,17 +87,21 @@ export default function ParticipantToolbar({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onAdd} className="min-h-10 bg-accent-amber text-white hover:bg-accent-amber/90">
-            <Plus className="h-4 w-4 mr-1" /> Add
-          </Button>
-          {isSuperAdmin && (
+          {canManage && (
+            <Button onClick={onAdd} className="min-h-10 bg-accent-amber text-white hover:bg-accent-amber/90">
+              <Plus className="h-4 w-4 mr-1" /> Add
+            </Button>
+          )}
+          {canImport && (
             <Button variant="outline" className="min-h-10" onClick={onImport}>
               <Upload className="h-4 w-4 mr-1" /> Import
             </Button>
           )}
-          <Button variant="outline" className="min-h-10" onClick={onExport}>
-            <Download className="h-4 w-4 mr-1" /> Export
-          </Button>
+          {canManage && (
+            <Button variant="outline" className="min-h-10" onClick={onExport}>
+              <Download className="h-4 w-4 mr-1" /> Export
+            </Button>
+          )}
         </div>
       </div>
 
@@ -121,7 +126,7 @@ export default function ParticipantToolbar({
             </button>
           )
         )}
-        {selectedCount > 0 && (
+        {selectedCount > 0 && canManage && (
           <span className="flex flex-wrap gap-2">
             <Button
               variant="outline"

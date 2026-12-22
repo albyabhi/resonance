@@ -31,6 +31,7 @@ export default function EventRowActions({
   onResume,
   onToggleAvailability,
   align = "end",
+  canEdit = true,
   canManageJudges = true,
   canChangeAvailability = true,
   canDelayResume = true,
@@ -38,6 +39,7 @@ export default function EventRowActions({
   const id = getEventId(event);
   const s = event?.status || "draft";
   const active = isEventActive(event);
+  const showEdit = canEdit && onEdit;
 
   const deactivationReason = !canChangeAvailability
     ? "Only organizers can change event availability"
@@ -45,26 +47,31 @@ export default function EventRowActions({
   const canToggle = canChangeAvailability && (active ? canDeactivateEvent(event) : true);
   const availabilityLabel = active ? "Deactivate event" : "Activate event";
 
-  // Coordinators may open/close registration (PATCH /status) but never
-  // delay/resume (organizer-only routes) — hide those menu items for them.
+  // Status changes require events.edit; delay/resume require events.manage.
   // Workflow changes are blocked while an event is inactive.
   const statusLabel = !active
     ? null
     : s === "draft"
-      ? "Open registration"
+      ? (canEdit && onStatusChange ? "Open registration" : null)
       : s === "registration_open"
-        ? "Close registration"
+        ? (canEdit && onStatusChange ? "Close registration" : null)
         : s === "delayed"
-          ? canDelayResume ? "Resume event" : null
+          ? (canDelayResume && onResume ? "Resume event" : null)
           : s !== "cancelled"
-            ? canDelayResume ? "Delay event" : null
+            ? (canDelayResume && onDelay ? "Delay event" : null)
             : null;
 
   const handleStatusAction = () => {
-    if (s === "draft") onStatusChange?.(id, "registration_open");
-    else if (s === "registration_open") onStatusChange?.(id, "registration_closed");
-    else if (s === "delayed") onResume?.(id);
-    else if (s !== "cancelled") onDelay?.(id);
+    if (s === "draft" || s === "registration_open") {
+      if (!canEdit) return;
+      onStatusChange?.(id, s === "draft" ? "registration_open" : "registration_closed");
+    } else if (s === "delayed") {
+      if (!canDelayResume) return;
+      onResume?.(id);
+    } else if (s !== "cancelled") {
+      if (!canDelayResume) return;
+      onDelay?.(id);
+    }
   };
 
   const showOverflow =
@@ -74,8 +81,8 @@ export default function EventRowActions({
     statusLabel ||
     (canChangeAvailability && onToggleAvailability);
 
-  // Edit (PUT /event/:id) is allowed for coordinators on assigned events only.
-  // Keep the button — backend enforces ownership — but gate the overflow menu.
+  if (!showEdit && !showOverflow) return null;
+
   if (!showOverflow) {
     return (
       <div className="flex items-center gap-2">
@@ -94,15 +101,17 @@ export default function EventRowActions({
 
   return (
     <div className="flex items-center gap-2">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => onEdit?.(event)}
-        className="min-h-[36px]"
-      >
-        <Pencil className="h-3.5 w-3.5 md:mr-1" />
-        <span className="hidden sm:inline">Edit</span>
-      </Button>
+      {showEdit && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onEdit?.(event)}
+          className="min-h-[36px]"
+        >
+          <Pencil className="h-3.5 w-3.5 md:mr-1" />
+          <span className="hidden sm:inline">Edit</span>
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

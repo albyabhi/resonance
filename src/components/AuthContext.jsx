@@ -16,28 +16,70 @@ export function AuthProvider({ children }) {
   const [refreshToken, setRefreshToken] = useState(() => initialAuth?.refreshToken || null);
   const [permissions, setPermissions] = useState(() => initialAuth?.permissions || null);
   const permissionsRef = useRef(initialAuth?.permissions || null);
+  const lastPermissionSyncRef = useRef(0);
+  const lastPermissionFocusRef = useRef(0);
+  const permissionFetchRef = useRef(null);
+  const permissionFetchSeqRef = useRef(0);
+
+  // Minimum gap between non-forced permission refreshes (mount/navigation) and
+  // between forced focus/visibility refreshes for the same session.
+  const PERMISSION_REFRESH_MIN_MS = 3000;
+  const PERMISSION_FOCUS_MIN_MS = 15000;
 
   const applyPermissions = useCallback((perms) => {
-    permissionsRef.current = perms;
-    setPermissions(perms);
+    const normalized = Array.isArray(perms) ? perms : null;
+    permissionFetchSeqRef.current += 1;
+    permissionFetchRef.current = null;
+    permissionsRef.current = normalized;
+    lastPermissionSyncRef.current = normalized ? Date.now() : 0;
+    setPermissions(normalized);
     try {
       const saved = getAuthState();
-      if (saved) { saved.permissions = perms; localStorage.setItem("auth", JSON.stringify(saved)); }
+      if (saved) { saved.permissions = normalized; localStorage.setItem("auth", JSON.stringify(saved)); }
     } catch { /* in-memory state still updated */ }
   }, []);
 
-  const refreshPermissions = useCallback(async (competitionId) => {
-    if (!token || refreshPermissions._skip) return null;
-    try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
-      const compId = competitionId || user?.competition?._id || user?.competition?.id;
-      const res = await apiFetch(`${backendUrl}/api/auth/permissions${compId ? `?competition_id=${compId}` : ""}`);
-      if (!res.ok) return null;
-      const data = await res.json();
-      applyPermissions(data?.permissions || []);
-      return data?.permissions || [];
-    } catch { return null; }
-  }, [token, user?.competition, applyPermissions]);
+  const refreshPermissions = useCallback(async (competitionId, options = {}) => {
+    if (!token) return null;
+    const force = Boolean(options?.force);
+    if (!force && Date.now() - lastPermissionSyncRef.current < PERMISSION_REFRESH_MIN_MS) {
+      return permissionsRef.current;
+    }
+    if (permissionFetchRef.current) return permissionFetchRef.current;
+
+    const seq = permissionFetchSeqRef.current;
+    const compId =
+      competitionId ||
+      user?.competition?._id ||
+      user?.competition?.id ||
+      user?.competition?.competition_id;
+    const request = (async () => {
+      try {
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+        const res = await apiFetch(`${backendUrl}/api/auth/permissions${compId ? `?competition_id=${encodeURIComponent(compId)}` : ""}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        // Session changed while the request was in flight (logout/new login) → discard.
+        if (seq !== permissionFetchSeqRef.current) return permissionsRef.current;
+        const next = Array.isArray(data?.permissions) ? data.permissions : [];
+        if (seq === permissionFetchSeqRef.current) {
+          permissionFetchSeqRef.current += 1;
+          permissionsRef.current = next;
+          lastPermissionSyncRef.current = Date.now();
+          setPermissions(next);
+          try {
+            const saved = getAuthState();
+            if (saved) { saved.permissions = next; localStorage.setItem("auth", JSON.stringify(saved)); }
+          } catch { /* in-memory state still updated */ }
+        }
+        return next;
+      } catch { return null; } finally {
+        if (permissionFetchRef.current === request) permissionFetchRef.current = null;
+      }
+    })();
+    permissionFetchRef.current = request;
+    return request;
+  }, [token, user?.competition]);
 
   const [loading] = useState(false);
   const [isAuthReady, setIsAuthReady] = useState(false);
@@ -79,7 +121,8 @@ export function AuthProvider({ children }) {
           selData.user,
           selData.access_token,
           selData.refresh_token,
-          selData.competition
+          selData.competition,
+          selData.permissions
         );
       } catch {
         // Best-effort resolution — the UI shows workspace hints when none exists
@@ -181,7 +224,7 @@ export function AuthProvider({ children }) {
     setToken(null);
   };
 
-  const login = (serverUser, jwtToken, rToken, competitionData) => {
+  const login = (serverUser, jwtToken, rToken, competitionData, nextPermissions) => {
     resetApiLogoutGuard();
     const nextRole = serverUser?.role || "viewer";
     // Canonicalize the competition id shape: producers disagree (setup maps
@@ -200,7 +243,14 @@ export function AuthProvider({ children }) {
     setRole(nextRole);
     setToken(jwtToken || null);
     setRefreshToken(rToken || null);
-    if (Array.isArray(serverUser?.permissions)) applyPermissions(serverUser.permissions);
+    // Apply the server's top-level permissions payload (login/select/refresh)
+    // and clear stale permissions from a previous account when absent.
+    const resolvedPermissions = Array.isArray(nextPermissions)
+      ? nextPermissions
+      : Array.isArray(serverUser?.permissions)
+        ? serverUser.permissions
+        : null;
+    applyPermissions(resolvedPermissions);
     persist(nextUser, nextRole, jwtToken, rToken);
   };
 
@@ -210,6 +260,10 @@ export function AuthProvider({ children }) {
     setToken(null);
     setRefreshToken(null);
     permissionsRef.current = null;
+    permissionFetchRef.current = null;
+    permissionFetchSeqRef.current += 1;
+    lastPermissionSyncRef.current = 0;
+    lastPermissionFocusRef.current = 0;
     setPermissions(null);
     persist(null, "guest", null, null);
     localStorage.removeItem("access_token");
@@ -243,26 +297,58 @@ export function AuthProvider({ children }) {
       const nextToken = event.detail?.token;
       if (!nextToken) return;
       setToken(nextToken);
+      // Token refresh responses also carry the current effective modules so a
+      // refreshed session never keeps stale capabilities.
+      if (Array.isArray(event.detail?.permissions)) {
+        applyPermissions(event.detail.permissions);
+      }
       // Keep localStorage in sync so apiFetch (storage) and components (state) never diverge
       try {
         const saved = getAuthState();
         if (saved) {
           saved.token = nextToken;
+          if (Array.isArray(event.detail?.permissions)) saved.permissions = event.detail.permissions;
           localStorage.setItem("auth", JSON.stringify(saved));
         }
       } catch {
         // no-op — in-memory token still updates
       }
     };
+    const handlePermissionsUpdate = (event) => {
+      if (Array.isArray(event.detail?.permissions)) {
+        applyPermissions(event.detail.permissions);
+      }
+    };
 
     window.addEventListener('LOGOUT', handleGlobalLogout);
     window.addEventListener('TOKEN_UPDATED', handleTokenUpdate);
+    window.addEventListener('PERMISSIONS_UPDATED', handlePermissionsUpdate);
 
     return () => {
       window.removeEventListener('LOGOUT', handleGlobalLogout);
       window.removeEventListener('TOKEN_UPDATED', handleTokenUpdate);
+      window.removeEventListener('PERMISSIONS_UPDATED', handlePermissionsUpdate);
     };
-  }, [logout, setToken]);
+  }, [logout, setToken, applyPermissions]);
+
+  // Refresh effective modules when the user returns to the tab/window so
+  // template or custom-privilege edits apply without re-login (throttled).
+  useEffect(() => {
+    if (!token) return;
+    const maybeRefresh = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastPermissionFocusRef.current < PERMISSION_FOCUS_MIN_MS) return;
+      lastPermissionFocusRef.current = now;
+      refreshPermissions(undefined, { force: true });
+    };
+    window.addEventListener("focus", maybeRefresh);
+    document.addEventListener("visibilitychange", maybeRefresh);
+    return () => {
+      window.removeEventListener("focus", maybeRefresh);
+      document.removeEventListener("visibilitychange", maybeRefresh);
+    };
+  }, [token, refreshPermissions]);
 
   return (
     <AuthContext.Provider

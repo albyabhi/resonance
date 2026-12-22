@@ -102,8 +102,8 @@ const MobileRowCard = ({
 const AdminScoreboard = () => {
   const { token } = useAuth();
   const { competition, groupLabel = "House" } = useCompetition() || {};
-  const { hasAnyRole } = usePermission();
-  const isAdmin = hasAnyRole('organizer', 'super_admin');
+  const { hasAnyRole, hasModule } = usePermission();
+  const isAdmin = hasModule("results.approve") ?? hasAnyRole('organizer', 'super_admin');
   const [houses, setHouses] = useState([]);
   const [houseId, setHouseId] = useState("");
   const [loading, setLoading] = useState(false);

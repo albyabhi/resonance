@@ -14,32 +14,41 @@ const ROLE_LABELS = {
 };
 
 const TABS = [
-  { id: "score-review", label: "Judge Submissions", roles: ["super_admin", "organizer"], component: ScoreReview },
-  { id: "manual-entry", label: "Enter Results", roles: ["super_admin", "organizer", "event_coordinator"], component: ManageResult },
-  { id: "group-breakdown", label: "Group Breakdown", roles: ["super_admin"], component: AdminScoreboard },
+  { id: "score-review", label: "Judge Submissions", module: "results.approve", roles: ["super_admin", "organizer"], component: ScoreReview },
+  { id: "manual-entry", label: "Enter Results", module: "results.submit", roles: ["super_admin", "organizer", "event_coordinator"], component: ManageResult },
+  { id: "group-breakdown", label: "Group Breakdown", module: "results.approve", roles: ["super_admin"], component: AdminScoreboard },
 ];
 
 const TABS_MOBILE = [
-  { id: "score-review", label: "Submissions", roles: ["super_admin", "organizer"] },
-  { id: "manual-entry", label: "Enter Results", roles: ["super_admin", "organizer", "event_coordinator"] },
-  { id: "group-breakdown", label: "Groups", roles: ["super_admin"] },
+  { id: "score-review", label: "Submissions", module: "results.approve", roles: ["super_admin", "organizer"] },
+  { id: "manual-entry", label: "Enter Results", module: "results.submit", roles: ["super_admin", "organizer", "event_coordinator"] },
+  { id: "group-breakdown", label: "Groups", module: "results.approve", roles: ["super_admin"] },
 ];
 
+const MODULE_LABELS = {
+  "results.approve": "Approve & Publish Results",
+  "results.submit": "Submit Results",
+};
+
 const ScoringHub = () => {
-  const { hasAnyRole } = usePermission();
+  const { hasAnyRole, hasModule } = usePermission();
   const [activeTab, setActiveTab] = useState("score-review");
+
+  // Staff: module-driven (fallback to legacy role checks while permissions load).
+  // Non-staff: hasModule returns null → legacy role checks.
+  const hasTabAccess = (tab) => hasModule(tab.module) ?? tab.roles.some((r) => hasAnyRole(r));
 
   // Check access for each tab
   const tabsWithAccess = TABS.map((tab) => ({
     ...tab,
-    hasAccess: tab.roles.some((r) => hasAnyRole(r)),
-    requiredRoles: tab.roles.map(r => ROLE_LABELS[r] || r).join(", "),
+    hasAccess: hasTabAccess(tab),
+    requiredRoles: MODULE_LABELS[tab.module] || tab.roles.map(r => ROLE_LABELS[r] || r).join(", "),
   }));
 
   const mobileTabsWithAccess = TABS_MOBILE.map((tab) => ({
     ...tab,
-    hasAccess: tab.roles.some((r) => hasAnyRole(r)),
-    requiredRoles: tab.roles.map(r => ROLE_LABELS[r] || r).join(", "),
+    hasAccess: hasTabAccess(tab),
+    requiredRoles: MODULE_LABELS[tab.module] || tab.roles.map(r => ROLE_LABELS[r] || r).join(", "),
   }));
 
   useEffect(() => {
@@ -53,7 +62,7 @@ const ScoringHub = () => {
     return (
       <Card className="rounded-lg p-5 border-0 shadow-none">
         <div className="text-center">
-          <p className="text-sm text-muted-foreground">Result submissions are not available for your role.</p>
+          <p className="text-sm text-muted-foreground">Result submissions are not available for your permissions.</p>
         </div>
       </Card>
     );

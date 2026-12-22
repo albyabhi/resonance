@@ -25,7 +25,7 @@ export default function InvitePage() {
       toast.success('Invite accepted!');
       
       if (data.access_token) {
-        login(data.user, data.access_token, data.refresh_token, data.competition);
+        login(data.user, data.access_token, data.refresh_token, data.competition, data.permissions);
         navigate('/dashboard');
       } else {
         navigate('/login');

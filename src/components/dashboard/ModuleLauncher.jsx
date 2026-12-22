@@ -18,6 +18,7 @@ import {
   getCategorizedActions,
 } from "./roleConfig";
 import { Button } from "../ui/button";
+import usePermission from "../../hooks/usePermission";
 import {
   Popover,
   PopoverContent,
@@ -32,6 +33,7 @@ export default function ModuleLauncher({ className = "" }) {
 
   const auth = useAuth();
   const { role = "guest" } = auth || {};
+  const { permissions } = usePermission() || {};
   const comp = useCompetition();
   const { groupLabel = "House", groupLabelPlural = "Houses" } = comp || {};
   const navigate = useNavigate();
@@ -50,10 +52,10 @@ export default function ModuleLauncher({ className = "" }) {
     return "";
   }, [location.pathname]);
 
-  // Get categorized actions with dynamic terminology
+  // Get categorized actions with dynamic terminology (staff filtered by modules)
   const categorizedActions = useMemo(() => {
-    return getCategorizedActions(roleKey, groupLabel, groupLabelPlural);
-  }, [roleKey, groupLabel, groupLabelPlural]);
+    return getCategorizedActions(roleKey, groupLabel, groupLabelPlural, permissions);
+  }, [roleKey, groupLabel, groupLabelPlural, permissions]);
 
   // Filter categories and actions based on search query
   const filteredCategories = useMemo(() => {

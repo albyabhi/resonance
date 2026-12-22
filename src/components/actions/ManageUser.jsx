@@ -2,9 +2,11 @@ import React, { useState, useEffect, useCallback } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useAuth } from "../AuthContext";
 import { FadeIn } from "../AnimateReveal";
-import { UserPlus, Users, Edit3, Search, Copy, ExternalLink, X } from "lucide-react";
+import { UserPlus, Users, Edit3, Search, Copy, ExternalLink, X, KeyRound } from "lucide-react";
 import { useCompetition } from "../../context/CompetitionContext";
 import { apiJson } from "../../utils/apiClient";
+import usePermission from "../../hooks/usePermission";
+import UserPrivilegesDialog from "./privileges/UserPrivilegesDialog";
 import toast from "react-hot-toast";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
@@ -26,12 +28,18 @@ const BASE_ROLE_OPTIONS = [
 ];
 
 const EMPTY_FORM = { name: "", username: "", password: "", role: "participant", house: "", status: "active" };
+const CUSTOMIZABLE_ROLES = ["organizer", "event_coordinator", "judge"];
 
 const ManageUser = () => {
   const { token, user: currentUser } = useAuth();
+  const { hasRole, hasModule } = usePermission();
   const { competitionId, groupLabel, groupLabelPlural } = useCompetition();
+  // Per-user custom privileges are backed by the platform-only
+  // `templates.manage` capability (legacy super_admin fallback).
+  const canCustomizePrivileges = hasModule("templates.manage") ?? hasRole("super_admin");
   const [activeTab, setActiveTab] = useState("manage");
   const [users, setUsers] = useState([]);
+  const [privilegesTarget, setPrivilegesTarget] = useState(null);
   const [houses, setHouses] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -282,6 +290,20 @@ const ManageUser = () => {
 
   const isCaptainRole = (role) => role === "house_captain";
 
+  const membershipRoleOf = (user) =>
+    String(user.membership_role || user.role || "").toLowerCase();
+
+  const openPrivileges = (user) => {
+    if (!canCustomizePrivileges) return;
+    if (!CUSTOMIZABLE_ROLES.includes(membershipRoleOf(user))) return;
+    setPrivilegesTarget({
+      membershipId: user._id,
+      name: user.name,
+      email: user.username || user.email || "-",
+      role: membershipRoleOf(user),
+    });
+  };
+
   const isFormOpen = activeTab === "add" && !credentials;
   // Mount only one form presentation at a time: a CSS-only `sm:hidden`
   // bottom sheet would still trap focus inside the hidden dialog on desktop.
@@ -291,6 +313,18 @@ const ManageUser = () => {
 
   const renderRowActions = (user) => (
     <div className="flex gap-2">
+      {canCustomizePrivileges && CUSTOMIZABLE_ROLES.includes(membershipRoleOf(user)) && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-11 w-11 shrink-0 sm:h-10 sm:w-10"
+          onClick={() => openPrivileges(user)}
+          title={`Custom privileges for ${user.name}`}
+          aria-label={`Custom privileges for ${user.name}`}
+        >
+          <KeyRound className="h-4 w-4 text-accent-amber" />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon"
@@ -825,6 +859,16 @@ const ManageUser = () => {
           </div>
         )}
       </div>
+      {privilegesTarget && (
+        <UserPrivilegesDialog
+          key={privilegesTarget.membershipId}
+          open
+          onOpenChange={(open) => {
+            if (!open) setPrivilegesTarget(null);
+          }}
+          target={privilegesTarget}
+        />
+      )}
     </FadeIn>
   );
 };

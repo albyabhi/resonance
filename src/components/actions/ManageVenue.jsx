@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "../AuthContext";
 import { apiJson } from "../../utils/apiClient";
+import usePermission from "../../hooks/usePermission";
 import { Pencil, Trash2, Plus, MapPin, Users, Search, X } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
 import {
@@ -29,10 +30,12 @@ const API_BASE_URL = import.meta.env.VITE_BACKEND_URL;
 
 const ManageVenue = () => {
   const { token, competition, role } = useAuth();
-  // Coordinators get GET /api/venues only (POST/PUT/DELETE are organizer-only).
-  // Render a read-only directory so the sidebar action never hits a 403.
+  const { hasModule } = usePermission();
+  // Coordinators default to GET /api/venues only (POST/PUT/DELETE need
+  // venues.manage); custom privileges can grant or revoke write access.
   const isCoordinator = String(role || "").toLowerCase() === "event_coordinator";
-  const canWriteVenues = !isCoordinator;
+  const canWriteVenues = hasModule("venues.manage") ?? !isCoordinator;
+  const canLoadCoordinators = hasModule("events.edit") ?? true;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -75,7 +78,7 @@ const ManageVenue = () => {
   }, [token, competitionId, loadVenues]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !canLoadCoordinators) return;
     const fetchCoordinators = async () => {
       try {
         const { data } = await apiCall("/api/event/coordinators");
@@ -85,7 +88,7 @@ const ManageVenue = () => {
       }
     };
     fetchCoordinators();
-  }, [token, apiCall]);
+  }, [token, canLoadCoordinators, apiCall]);
 
   useEffect(() => {
     if (showForm) {
@@ -181,7 +184,7 @@ const ManageVenue = () => {
           </Button>
         ) : (
           <p className="text-xs text-muted-foreground sm:text-right">
-            Read-only for coordinators — contact an organizer to add venues.
+            Read-only — contact an administrator to add venues.
           </p>
         )}
       </CardHeader>

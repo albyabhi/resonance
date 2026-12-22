@@ -57,6 +57,25 @@ export const ACTION_CATEGORIES = {
   },
 };
 
+export const STAFF_ROLES = ["super_admin", "organizer", "event_coordinator", "judge"];
+
+export function isStaffRole(roleKey) {
+  return STAFF_ROLES.includes(roleKey);
+}
+
+/**
+ * Filter actions for staff roles using effective module permissions.
+ * Non-staff roles and sessions without loaded permissions keep the legacy
+ * role-based action list (returns all actions).
+ */
+export function filterActionsByModules(actions, roleKey, permissions) {
+  if (!isStaffRole(roleKey) || !Array.isArray(permissions)) return actions;
+  return actions.filter((action) => {
+    const mods = action.modules;
+    return !mods?.length || mods.some((mod) => permissions.includes(mod));
+  });
+}
+
 export const roleConfig = {
   super_admin: {
     title: "Super Admin",
@@ -66,60 +85,70 @@ export const roleConfig = {
         icon: Shield,
         category: "governance",
         description: "Administer staff roles and access credentials",
+        modules: ["users.manage"],
       },
       {
         label: "Manage Competition",
         icon: Settings,
         category: "governance",
         description: "Configure competition parameters and rules",
+        modules: ["competition.manage", "competition.setup"],
       },
       {
         label: "Activity Logs",
         icon: Bell,
         category: "governance",
         description: "Monitor real-time system changes and audit trail",
+        modules: ["logs.view"],
       },
       {
         label: "Manage Events",
         icon: Calendar,
         category: "competitions",
         description: "Create, schedule, and edit competition events",
+        modules: ["events.view"],
       },
       {
         label: "Manage Venues",
         icon: MapPin,
         category: "competitions",
         description: "Manage stages, halls, grounds, and locations",
+        modules: ["venues.view"],
       },
       {
         label: "Manage Houses",
         icon: UsersIcon,
         category: "people",
         description: "Configure competing houses/groups and captains",
+        modules: ["groups.manage"],
       },
       {
         label: "Manage Participants",
         icon: Users,
         category: "people",
         description: "Import and manage student participant records",
+        modules: ["participants.view", "participants.manage"],
       },
       {
         label: "Result Submissions",
         icon: ClipboardCheck,
         category: "scoring",
         description: "Score review, judge aggregation, and result publishing",
+        modules: ["results.view", "results.submit", "results.approve"],
       },
       {
         label: "Export Report",
         icon: FileDown,
         category: "reports",
         description: "Download CSV, JSON, and official printable results",
+        modules: ["reports.export"],
       },
       {
         label: "Role Configuration",
         icon: Settings,
         category: "governance",
         description: "Configure role templates and per-user module privileges",
+        modules: ["templates.manage"],
       },
     ],
     modules: { standings: true, events: true, stats: true },
@@ -133,48 +162,56 @@ export const roleConfig = {
         icon: Settings,
         category: "governance",
         description: "Configure competition parameters and settings",
+        modules: ["competition.manage", "competition.setup"],
       },
       {
         label: "Activity Logs",
         icon: Bell,
         category: "governance",
         description: "Monitor competition operational logs",
+        modules: ["logs.view"],
       },
       {
         label: "Manage Events",
         icon: Calendar,
         category: "competitions",
         description: "Create, schedule, and configure events",
+        modules: ["events.view"],
       },
       {
         label: "Manage Venues",
         icon: MapPin,
         category: "competitions",
         description: "Manage event locations and stages",
+        modules: ["venues.view"],
       },
       {
         label: "Manage Houses",
         icon: UsersIcon,
         category: "people",
         description: "Configure competing houses and team groups",
+        modules: ["groups.manage"],
       },
       {
         label: "Manage Participants",
         icon: Users,
         category: "people",
         description: "Manage registered participants and enrollments",
+        modules: ["participants.view", "participants.manage"],
       },
       {
         label: "Result Submissions",
         icon: ClipboardCheck,
         category: "scoring",
         description: "Verify scores, approve outcomes, and publish results",
+        modules: ["results.view", "results.submit", "results.approve"],
       },
       {
         label: "Export Report",
         icon: FileDown,
         category: "reports",
         description: "Export scoreboard data and placement sheets",
+        modules: ["reports.export"],
       },
     ],
     modules: { standings: true, events: true, stats: true },
@@ -188,30 +225,35 @@ export const roleConfig = {
         icon: Calendar,
         category: "competitions",
         description: "View and coordinate assigned competition events",
+        modules: ["events.view"],
       },
       {
         label: "Manage Venues",
         icon: MapPin,
         category: "competitions",
         description: "Check venue status and stage allocations",
+        modules: ["venues.view"],
       },
       {
         label: "Event Participants",
         icon: Users,
         category: "people",
         description: "Track registered competitors across events",
+        modules: ["participants.view"],
       },
       {
         label: "Assign Chest Numbers",
         icon: Hash,
         category: "people",
         description: "Generate and assign sequential chest numbers",
+        modules: ["teams.chest"],
       },
       {
         label: "Result Submissions",
         icon: ClipboardCheck,
         category: "scoring",
         description: "Submit and review event scoring records",
+        modules: ["results.view", "results.submit", "results.approve"],
       },
     ],
     modules: { standings: true, events: true, stats: true },
@@ -225,12 +267,14 @@ export const roleConfig = {
         icon: ClipboardList,
         category: "scoring",
         description: "Active one-by-one scoring session for assigned events",
+        modules: ["judge.scoring"],
       },
       {
         label: "My Scores",
         icon: CheckCircle,
         category: "scoring",
         description: "View history of submitted judge evaluation sheets",
+        modules: ["judge.scoring"],
       },
     ],
     modules: { standings: false, events: false, stats: false },
@@ -302,9 +346,9 @@ export function normalizeRole(role, isCaptain = false) {
   return "viewer";
 }
 
-export function getUserActions(roleKey) {
+export function getUserActions(roleKey, permissions) {
   const cfg = roleConfig[roleKey] ?? roleConfig.viewer;
-  return [...(cfg.actions ?? [])];
+  return filterActionsByModules([...(cfg.actions ?? [])], roleKey, permissions);
 }
 
 export function formatActionLabel(label, groupLabel = "House", groupLabelPlural = "Houses") {
@@ -320,8 +364,8 @@ export function getActionSlug(label, groupLabel = "House", groupLabelPlural = "H
   return dynamic.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
-export function getCategorizedActions(roleKey, groupLabel = "House", groupLabelPlural = "Houses") {
-  const actions = getUserActions(roleKey);
+export function getCategorizedActions(roleKey, groupLabel = "House", groupLabelPlural = "Houses", permissions) {
+  const actions = getUserActions(roleKey, permissions);
   const categoriesMap = {};
 
   for (const action of actions) {

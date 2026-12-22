@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { useCompetition } from "../../context/CompetitionContext";
 import { roleConfig, normalizeRole, getUserActions, formatActionLabel } from "./roleConfig";
+import usePermission from "../../hooks/usePermission";
 import CompetitionSwitcher from "./CompetitionSwitcher";
 import { Button } from "../ui/button";
 import { cn } from "../../lib/utils";
@@ -57,6 +58,7 @@ export default function Sidebar({
   onSectionClick = () => {}, activeSection = "home",
 }) {
   const { user, role, isAuthenticated, logout } = useAuth();
+  const { permissions, hasModule } = usePermission();
   const { groupLabel, groupLabelPlural } = useCompetition();
   const navigate = useNavigate();
 
@@ -67,19 +69,19 @@ export default function Sidebar({
   const visibleSections = useMemo(() =>
     sectionNav.filter((s) => {
       if (s.id === "home") return true;
-      if (s.id === "standings") return cfg.modules?.standings;
-      if (s.id === "events") return cfg.modules?.events;
+      if (s.id === "standings") return hasModule("results.view") ?? Boolean(cfg.modules?.standings);
+      if (s.id === "events") return hasModule("events.view") ?? Boolean(cfg.modules?.events);
       return true;
-    }), [cfg.modules]
+    }), [cfg.modules, hasModule]
   );
 
   const visibleActions = useMemo(() => {
-    const actions = getUserActions(roleKey);
+    const actions = getUserActions(roleKey, permissions);
     return actions.map(action => ({
       ...action,
       label: formatActionLabel(action.label, groupLabel, groupLabelPlural)
     }));
-  }, [roleKey, groupLabel, groupLabelPlural]);
+  }, [roleKey, permissions, groupLabel, groupLabelPlural]);
 
   useEffect(() => {
     if (!open) return;

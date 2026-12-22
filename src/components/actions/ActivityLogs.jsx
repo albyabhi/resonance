@@ -4,6 +4,7 @@ import { useCompetition } from "../../context/CompetitionContext";
 import { RefreshCw, Undo as UndoIcon, Repeat as RedoIcon, Search as SearchIcon } from 'lucide-react';
 import { apiJson } from "../../utils/apiClient";
 import { useRealtime } from "../../context/RealtimeContext";
+import usePermission from "../../hooks/usePermission";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -21,6 +22,9 @@ export default function ActivityLogs() {
   const { competition } = useCompetition() || {};
   const competitionId = competition?._id || competition?.id || competition?.competition_id;
   const { lastUpdate } = useRealtime() || {};
+  const { hasRole, hasModule } = usePermission();
+  // Undo/redo is a platform-only capability (held by super_admin).
+  const canUndo = hasModule("logs.undo") ?? hasRole("super_admin");
   const [logs, setLogs] = useState([]);
   const [page, setPage] = useState(1);
   const [perPage] = useState(20);
@@ -238,13 +242,13 @@ export default function ActivityLogs() {
                   <TableHead>Action</TableHead>
                   <TableHead>Resource</TableHead>
                   <TableHead>Timestamp</TableHead>
-                  <TableHead>Actions</TableHead>
+                  {canUndo && <TableHead>Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {Array.isArray(logs) && logs.length === 0 && !loading ? (
                   <TableRow>
-                    <TableCell className="text-muted-foreground" colSpan={6}>No logs found</TableCell>
+                    <TableCell className="text-muted-foreground" colSpan={canUndo ? 6 : 5}>No logs found</TableCell>
                   </TableRow>
                 ) : null}
 
@@ -281,30 +285,32 @@ export default function ActivityLogs() {
                       </div>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{(l.timestamp || l.createdAt || l.created_at) ? new Date(l.timestamp || l.createdAt || l.created_at).toLocaleString() : "-"}</TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={!l.undoable || workingId !== null}
-                          onClick={() => promptConfirm("Undo Action", "Confirm undo this action?", () => doUndo(l._id))}
-                          className={l.undoable && workingId === null ? 'bg-accent-amber/10 text-accent-amber hover:bg-accent-amber/20' : ''}
-                        >
-                          <UndoIcon className="h-4 w-4 mr-1" />
-                          {workingId === l._id ? 'Working…' : 'Undo'}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={!l.redoable || workingId !== null}
-                          onClick={() => promptConfirm("Redo Action", "Confirm redo this action?", () => doRedo(l._id))}
-                          className={l.redoable && workingId === null ? 'bg-accent-green/10 text-accent-green hover:bg-accent-green/20' : ''}
-                        >
-                          <RedoIcon className="h-4 w-4 mr-1" />
-                          {workingId === l._id ? 'Working…' : 'Redo'}
-                        </Button>
-                      </div>
-                    </TableCell>
+                    {canUndo && (
+                      <TableCell>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={!l.undoable || workingId !== null}
+                            onClick={() => promptConfirm("Undo Action", "Confirm undo this action?", () => doUndo(l._id))}
+                            className={l.undoable && workingId === null ? 'bg-accent-amber/10 text-accent-amber hover:bg-accent-amber/20' : ''}
+                          >
+                            <UndoIcon className="h-4 w-4 mr-1" />
+                            {workingId === l._id ? 'Working…' : 'Undo'}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={!l.redoable || workingId !== null}
+                            onClick={() => promptConfirm("Redo Action", "Confirm redo this action?", () => doRedo(l._id))}
+                            className={l.redoable && workingId === null ? 'bg-accent-green/10 text-accent-green hover:bg-accent-green/20' : ''}
+                          >
+                            <RedoIcon className="h-4 w-4 mr-1" />
+                            {workingId === l._id ? 'Working…' : 'Redo'}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -333,28 +339,30 @@ export default function ActivityLogs() {
                   </div>
                   <div className="text-right text-sm text-muted-foreground">{(l.timestamp || l.createdAt || l.created_at) ? new Date(l.timestamp || l.createdAt || l.created_at).toLocaleString() : "-"}</div>
                 </div>
-                <div className="mt-3 flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!l.undoable || workingId !== null}
-                    onClick={() => promptConfirm("Undo Action", "Confirm undo this action?", () => doUndo(l._id))}
-                    className={`flex-1 ${l.undoable && workingId === null ? 'bg-accent-amber/10 text-accent-amber hover:bg-accent-amber/20' : ''}`}
-                  >
-                    <UndoIcon className="h-4 w-4 mr-1" />
-                    {workingId === l._id ? 'Working…' : 'Undo'}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!l.redoable || workingId !== null}
-                    onClick={() => promptConfirm("Redo Action", "Confirm redo this action?", () => doRedo(l._id))}
-                    className={`flex-1 ${l.redoable && workingId === null ? 'bg-accent-green/10 text-accent-green hover:bg-accent-green/20' : ''}`}
-                  >
-                    <RedoIcon className="h-4 w-4 mr-1" />
-                    {workingId === l._id ? 'Working…' : 'Redo'}
-                  </Button>
-                </div>
+                {canUndo && (
+                  <div className="mt-3 flex gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={!l.undoable || workingId !== null}
+                      onClick={() => promptConfirm("Undo Action", "Confirm undo this action?", () => doUndo(l._id))}
+                      className={`flex-1 ${l.undoable && workingId === null ? 'bg-accent-amber/10 text-accent-amber hover:bg-accent-amber/20' : ''}`}
+                    >
+                      <UndoIcon className="h-4 w-4 mr-1" />
+                      {workingId === l._id ? 'Working…' : 'Undo'}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={!l.redoable || workingId !== null}
+                      onClick={() => promptConfirm("Redo Action", "Confirm redo this action?", () => doRedo(l._id))}
+                      className={`flex-1 ${l.redoable && workingId === null ? 'bg-accent-green/10 text-accent-green hover:bg-accent-green/20' : ''}`}
+                    >
+                      <RedoIcon className="h-4 w-4 mr-1" />
+                      {workingId === l._id ? 'Working…' : 'Redo'}
+                    </Button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

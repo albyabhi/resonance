@@ -134,7 +134,7 @@ const ManageHouse = () => {
         competition_id: competitionId,
       });
       if (data?.access_token && data?.competition) {
-        login(data.user, data.access_token, data.refresh_token, data.competition);
+        login(data.user, data.access_token, data.refresh_token, data.competition, data.permissions);
         setNeedsSwitch(false);
         setError("");
         toast.success("Competition switched. Retrying…");

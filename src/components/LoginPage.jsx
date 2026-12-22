@@ -40,7 +40,7 @@ export default function LoginPage({ onLogin = () => {} }) {
         body: JSON.stringify({ email, password }),
       });
 
-      login(data.user, data.access_token, data.refresh_token, data.competition);
+      login(data.user, data.access_token, data.refresh_token, data.competition, data.permissions);
       onLogin(data.user?.role || 'admin');
       
       toast.success("Welcome back!");

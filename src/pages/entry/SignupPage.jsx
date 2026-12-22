@@ -22,7 +22,7 @@ export default function SignupPage() {
         body: JSON.stringify(formData)
       });
       
-      login(data.user, data.access_token, data.refresh_token, data.competition);
+      login(data.user, data.access_token, data.refresh_token, data.competition, data.permissions);
       const role = data.user?.role || "participant";
       const target = ["super_admin", "organizer", "event_coordinator"].includes(role)
         ? "/dashboard/manage-users"
